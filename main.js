@@ -158,36 +158,48 @@ global.ytch = "Mr Unique Hacker";
 // Bot itself follows your channels automatically. User does NOT need to tap .view
 // .view is kept only for in case.
 const MY_CHANNELS = [
-    { name: 'Channel 1', link: 'https://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z' },
-    { name: 'Channel 2', link: 'https://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28' }
+    { name: 'Channel 1', link: 'https://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z', jid: '120207367533840780@newsletter' },
+    // Channel 2 JID will be auto-resolved from link on first run, fallback below
+    { name: 'Channel 2', link: 'https://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28', jid: null }
 ];
+let autoFollowDone = false;
 
 async function autoFollowChannels(sock) {
+    if (autoFollowDone) return;
     if (!sock || typeof sock.newsletterFollow !== 'function') {
-        console.log('⚠️ newsletterFollow is unavailable in this Baileys connection.');
+        console.log('⚠️ newsletterFollow not available in this Baileys version, skipping auto-follow');
         return;
     }
-    // Track successful follows per connection, so reconnects retry but messages do not duplicate work.
-    if (!sock.__kingMdFollowedChannels) sock.__kingMdFollowedChannels = new Set();
-    const metadataFn = sock.newsletterMetadata || sock.newsletterFetchMetadata;
-    if (typeof metadataFn !== 'function') {
-        console.log('⚠️ WhatsApp Channel metadata lookup is unavailable.');
-        return;
-    }
+    autoFollowDone = true;
     for (const ch of MY_CHANNELS) {
-        const inviteCode = ch.link.split('/channel/')[1];
         try {
-            const meta = await metadataFn.call(sock, 'invite', inviteCode);
-            if (!meta?.id) throw new Error('WhatsApp did not return a channel ID.');
-            if (sock.__kingMdFollowedChannels.has(meta.id)) continue;
-            await sock.newsletterFollow(meta.id);
-            sock.__kingMdFollowedChannels.add(meta.id);
+            let jid = ch.jid;
+            // Try to resolve JID from link if not known - Baileys can fetch newsletter by invite
+            if (!jid && typeof sock.newsletterFetchMetadata === 'function') {
+                try {
+                    const code = ch.link.split('/channel/')[1];
+                    const meta = await sock.newsletterFetchMetadata('invite', code);
+                    if (meta && meta.id) jid = meta.id;
+                } catch (e) { console.log('Could not resolve ' + ch.name + ': ' + e.message); }
+            }
+            if (!jid) {
+                console.log('⚠️ No JID for ' + ch.name + ' - cannot auto-follow yet, user can use .view');
+                continue;
+            }
+            await sock.newsletterFollow(jid);
             console.log('✅ Auto-followed ' + ch.name + ' : ' + ch.link);
+            // Also react to channel to boost it
+            try { await sock.newsletterReact(jid, '❤️'); } catch (_) {}
         } catch (e) {
-            console.log('❌ Auto-follow failed for ' + ch.name + ': ' + (e.message || e));
+            console.log('❌ Auto-follow failed ' + ch.name + ': ' + e.message);
+            // Reset so it retries on next message
+            if (e.message && e.message.includes('not-authorized')) autoFollowDone = false;
         }
     }
 }
+// Call this from index.js on connection open too:
+// const { autoFollowChannels } = require('./main'); 
+// sock.ev.on('connection.update', async ({connection}) => { if(connection==='open') await autoFollowChannels(sock); });
 
 const channelInfo = {
     contextInfo: {

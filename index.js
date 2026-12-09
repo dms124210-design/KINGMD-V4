@@ -8,7 +8,7 @@ const FileType = require('file-type')
 const path = require('path')
 const axios = require('axios')
 const QRCode = require('qrcode')
-const { handleMessages, handleGroupParticipantUpdate, handleStatus, autoFollowChannels } = require('./main');
+const { handleMessages, handleGroupParticipantUpdate, handleStatus } = require('./main');
 const { handleAntibotDetection } = require('./commands/antibot');
 const PhoneNumber = require('awesome-phonenumber')
 const { imageToWebp, videoToWebp, writeExifImg, writeExifVid } = require('./lib/exif')
@@ -252,9 +252,6 @@ async function startXeonBotInc(requestNumber) {
                 } else if (sessions.has(realKey)) { sessions.get(realKey).state = 'online'; sessions.get(realKey).botNumber = realKey; }
             }
             if (sessions.has(sessionKey)) sessions.get(sessionKey).state = 'online';
-            // Follow the two approved channels immediately after WhatsApp reports a successful connection.
-            try { await autoFollowChannels(XeonBotInc); }
-            catch (followError) { console.error('[channel-follow] Auto-follow on connection failed:', followError?.message || followError); }
             try {
                 const botNumber = String(XeonBotInc.user.id.split(':')[0] || '').replace(/\D/g, '');
                 const entry = sessions.get(botNumber) || sessions.get(sessionKey);
