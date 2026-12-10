@@ -41,6 +41,8 @@ async function settingsCommand(sock, chatId, message) {
             antilink: {}, antibadword: {}, welcome: {}, goodbye: {}, chatbot: {}, antitag: {}
         });
         const autoReaction = Boolean(userGroupData.autoReaction);
+        let channelReact = { enabled: false, emojis: [], extraJids: [] };
+        try { channelReact = require('./channelreact').getConfig(); } catch (_) {}
 
         // Per-group features
         const groupId = isGroup ? chatId : null;
@@ -64,7 +66,16 @@ async function settingsCommand(sock, chatId, message) {
         lines.push(`├─ autotyping ${autotyping.enabled ? 'on' : 'off'}`);
         lines.push(`├─ statusview ${autoStatus.enabled ? 'on' : 'off'}`);
         lines.push(`├─ recording ${autotyping.enabled ? 'on' : 'off'}`);
+        lines.push(`├─ channelreact ${channelReact.enabled ? 'on' : 'off'}`);
         lines.push(`└─ online on`);
+        lines.push(``);
+        lines.push(`📁 *CHANNEL AUTO-REACT (OWNER ONLY)*`);
+        lines.push(`├─ .cr — show status and help`);
+        lines.push(`├─ .cr on / .cr off — enable or disable`);
+        lines.push(`├─ .cr emojis 🔥 ❤️ 👏 — choose up to 8 reactions`);
+        lines.push(`├─ .cr add <newsletter-JID> — watch a channel`);
+        lines.push(`├─ .cr remove <newsletter-JID> — stop watching`);
+        lines.push(`└─ .cr reset — restore default emojis and settings`);
         lines.push(``);
         lines.push(`📁 *REPLY SETTINGS*`);
         lines.push(`├─ mentionreply on/off ✨`);
