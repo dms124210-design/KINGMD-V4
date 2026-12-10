@@ -2,6 +2,7 @@
 const settings = require('../settings');
 const fs = require('fs');
 const path = require('path');
+const { getVersion } = require('../lib/version');
 
 async function helpCommand(sock, chatId, message, custom = {}) {
     const sender = message.key.participant || message.key.remoteJid;
@@ -21,14 +22,14 @@ async function helpCommand(sock, chatId, message, custom = {}) {
 
     const botName = (custom.botName || (custom.useOwnName ? sock.user?.name : '') || settings.botName || 'KING MD V4');
     const owner = custom.ownerName || settings.botOwner || 'KING MD';
-    const version = settings.version || '1.0.3';
+    const version = getVersion();
 
     // ===== HIDDEN CHANNEL - ONLY VIEW BUTTON =====
     const MY_CHANNEL_JID = "0029Vb9AwScF6sn47ClubG1Z@newsletter"; // <-- YOUR REAL JID
     const MY_CHANNEL_NAME = "KING MD V4";
 
     let helpMessage = `*✦ ━━━━━━━━━━━━━━━━━ ✦*
-*👑  ${botName}  👑*
+*👑  ${botName} - v${version}  👑*
 *✦ ━━━━━━━━━━━━━━━━━ ✦*
 
 *${greet}*
@@ -94,6 +95,9 @@ async function helpCommand(sock, chatId, message, custom = {}) {
 
 *✦ ━━━━━━━━━━━━━━━━━ ✦*
 *💡 Type .help + command*
+*📢 KING MD Channel:*
+https://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z
+
 *👑 ${botName} | ${dayName} ${timeStr}*
 *🔥 KING NEVER SLEEPS*`;
 
@@ -105,15 +109,7 @@ async function helpCommand(sock, chatId, message, custom = {}) {
         const customPicture = botNumber ? path.join(__dirname, '../data/managebot-profile-pictures', botNumber + '.jpg') : '';
         const imagePath = customPicture && fs.existsSync(customPicture) ? customPicture : path.join(__dirname, '../assets/menu.jpeg');
 
-        const channelContext = {
-            isForwarded: true,
-            forwardingScore: 999,
-            forwardedNewsletterMessageInfo: {
-                newsletterJid: MY_CHANNEL_JID,
-                newsletterName: MY_CHANNEL_NAME,
-                serverMessageId: 1
-            }
-        };
+        const channelContext = {};
 
         if (fs.existsSync(imagePath)) {
             await sock.sendMessage(chatId, {

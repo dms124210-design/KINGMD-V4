@@ -1,8 +1,9 @@
+const { getVersion } = require('../lib/version');
 const settings = require("../settings");
 async function aliveCommand(sock, chatId, message) {
     try {
         const message1 = `*🤖 KING MD V4 is Active!*\n\n` +
-                       `*Version:* ${settings.version}\n` +
+                       `*Version:* ${getVersion()}\n` +
                        `*Status:* Online\n` +
                        `*Mode:* Public\n\n` +
                        `*🌟 Features:*\n` +

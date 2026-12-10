@@ -1,3 +1,4 @@
+const { getVersion } = require('../lib/version');
 // ping.js - SHORT + NEW STYLE
 const settings = require('../settings.js');
 
@@ -20,7 +21,7 @@ async function pingCommand(sock, chatId, message) {
         `*⏳ Uptime :* ${uptime}\n` +
         `*🕒 Time :* ${time} EAT 🇰🇪\n` +
         `*📅 Date :* ${date}\n` +
-        `*🔖 Version :* v${settings.version}\n\n` +
+        `*🔖 Version :* v${getVersion()}\n\n` +
         `*✅ System Online*`;
 
         await sock.sendMessage(chatId, { text: msg }, { quoted: message });
