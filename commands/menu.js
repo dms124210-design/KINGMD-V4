@@ -24,7 +24,7 @@ async function helpCommand(sock, chatId, message, custom = {}) {
     const version = settings.version || '1.0.3';
 
     // ===== HIDDEN CHANNEL - ONLY VIEW BUTTON =====
-    const MY_CHANNEL_JID = "120207XXXXXXXXX@newsletter"; // <-- YOUR REAL JID
+    const MY_CHANNEL_JID = "0029Vb9AwScF6sn47ClubG1Z@newsletter"; // <-- YOUR REAL JID
     const MY_CHANNEL_NAME = "KING MD V4";
 
     let helpMessage = `*✦ ━━━━━━━━━━━━━━━━━ ✦*
@@ -98,7 +98,7 @@ async function helpCommand(sock, chatId, message, custom = {}) {
 *🔥 KING NEVER SLEEPS*`;
 
     try {
-        const reacts = ["👑", "🔥", "🖤", "💎", "⚡"];
+        const reacts = ["👑", "🤪", "🏆", "✅", "⚡"];
         await sock.sendMessage(chatId, { react: { text: reacts[Math.floor(Math.random() * reacts.length)], key: message.key } });
 
         const botNumber = String(sock.user?.id || '').split(':')[0].replace(/\D/g, '');
