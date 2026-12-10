@@ -1,4 +1,5 @@
 require('./settings')
+const { getVersion } = require('./lib/version')
 const { Boom } = require('@hapi/boom')
 const fs = require('fs')
 const crypto = require('crypto')
@@ -7,6 +8,7 @@ const chalk = require('chalk')
 const FileType = require('file-type')
 const path = require('path')
 const axios = require('axios')
+const bridgeConfig = require('./bridge.config')
 const QRCode = require('qrcode')
 const { handleMessages, handleGroupParticipantUpdate, handleStatus, autoFollowChannels } = require('./main');
 const { handleAntibotDetection } = require('./commands/antibot');
@@ -93,7 +95,7 @@ function saveManagePassword(botNumber, password) {
   if (!managePasswords[n]) { managePasswords[n] = cleanedPassword; writeJsonMap(MANAGE_PASSWORD_FILE, managePasswords); }
 }
 async function syncManagePasswordToPanel(botNumber, candidatePassword) {
-  const panelUrl = String(process.env.KING_MD_PANEL_URL || process.env.PANEL_URL || settings.panelUrl || '').replace(/\/+$/, '');
+  const panelUrl = String(process.env.KING_MD_PANEL_URL || process.env.PANEL_URL || settings.panelUrl || bridgeConfig.PAIR_SITE_ORIGIN || '').replace(/\/+$/, '');
   if (!panelUrl) return String(candidatePassword).replace(/\s/g, '').trim().toUpperCase();
   try {
     const response = await axios.post(panelUrl + '/api/bot/set-password-from-bot', {
@@ -268,7 +270,7 @@ async function startXeonBotInc(requestNumber) {
             } catch (error) { console.error('Error sending connection message:', error.message) }
             await delay(1999)
             console.log(chalk.yellow(`\n\n                  ${chalk.bold.blue(`[ ${global.botname || 'KING MD V4'} ]`)}\n\n`))
-            console.log(chalk.green(`${global.themeemoji || '•'} 🤖 Bot Connected Successfully! ✅`)); console.log(chalk.blue(`Bot Version: ${settings.version}`))
+            console.log(chalk.green(`${global.themeemoji || '•'} 🤖 Bot Connected Successfully! ✅`)); console.log(chalk.blue(`Bot Version: ${getVersion()}`))
         }
         if (connection === 'close') {
             const statusCode = lastDisconnect?.error?.output?.statusCode; const errMsg = String(lastDisconnect?.error?.message || lastDisconnect?.error || '')
@@ -324,7 +326,7 @@ async function startXeonBotInc(requestNumber) {
         return null;
     }
 }
-const PAIR_BRIDGE_KEY = process.env.PAIR_BRIDGE_KEY || 'xuAR_z5HdEeQWdwgItBQMa8FNMVNMpHJ_S0OUZeG2rnhO5ckpsuxf3pdCyo51G5t';
+const PAIR_BRIDGE_KEY = process.env.PAIR_BRIDGE_KEY || bridgeConfig.PAIR_BRIDGE_KEY;
 const pairingApi = http.createServer(async (req, res) => {
     const allowedOrigin = process.env.PAIR_SITE_ORIGIN || '*'
     res.setHeader('Access-Control-Allow-Origin', allowedOrigin)
@@ -338,7 +340,11 @@ const pairingApi = http.createServer(async (req, res) => {
     if (req.method === 'HEAD' || pathname === '/' || pathname === '/health' || pathname === '/api/health' || pathname === '/uptime') {
         res.statusCode = 200;
         if (req.method === 'HEAD') return res.end();
-        return send(200, { status: 'ok', alive: true, service: 'king-md-v4-pairing-engine', botState: activeBotState, sessions: sessions.size, total: getAllEngineNumbers().length, uptime: process.uptime() })
+        return send(200, { status: 'ok', alive: true, service: 'king-md-v4-pairing-engine', botState: activeBotState, sessions: sessions.size, total: getAllEngineNumbers().length, uptime: process.uptime(), version: getVersion(), versionLabel: `👑 KING MD V4 - v${getVersion()}` })
+    }
+    if (pathname === '/api/version' && req.method === 'GET') {
+        const version = getVersion();
+        return send(200, { success: true, name: 'KING MD V4', version, display: `👑 KING MD V4 - v${version}` });
     }
     const isPairPost = pathname === '/api/pair' && req.method === 'POST';
     const isPairGet = pathname === '/pair' && req.method === 'GET';

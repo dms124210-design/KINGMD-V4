@@ -1,10 +1,29 @@
 {
   "name": "KING MD V4 Bot Engine",
   "description": "Long-running KING MD WhatsApp bot engine",
-  "buildpacks": [{ "url": "heroku/nodejs" }],
-  "formation": { "web": { "quantity": 1, "size": "basic" } },
+  "buildpacks": [
+    {
+      "url": "heroku/nodejs"
+    }
+  ],
+  "formation": {
+    "web": {
+      "quantity": 1,
+      "size": "basic"
+    }
+  },
   "env": {
-    "PAIR_BRIDGE_KEY": { "description": "Must match the app server PAIR_BRIDGE_KEY" },
-    "KING_MD_PANEL_URL": { "description": "Public URL of the KING MD app server" }
+    "PAIR_BRIDGE_KEY": {
+      "description": "Must match the app server PAIR_BRIDGE_KEY"
+    },
+    "KING_MD_PANEL_URL": {
+      "description": "Public URL of the KING MD app server"
+    },
+    "SUPABASE_URL": {
+      "description": "Supabase project URL used for the shared KING MD version counter"
+    },
+    "SUPABASE_SERVICE_ROLE_KEY": {
+      "description": "Private Supabase service-role key; keep secret"
+    }
   }
 }

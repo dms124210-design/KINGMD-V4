@@ -1,4 +1,5 @@
  require('dotenv').config();
+const { getVersion } = require('./lib/version');
 
 const settings = {
   packname: 'KING MD V4',
@@ -11,7 +12,7 @@ const settings = {
   maxStoreMessages: 20, 
   storeWriteInterval: 10000,
   description: "KING MD V4 WhatsApp automation bot.",
-  version: "3.0.8",
+  version: getVersion(),
   updateZipUrl: process.env.UPDATE_ZIP_URL || '',
   // Media API (song, video, cards, etc.)
   knightApiUrl: process.env.KNIGHT_API_URL || 'https://knightbotapi.stream',
