@@ -8,7 +8,7 @@ const FileType = require('file-type')
 const path = require('path')
 const axios = require('axios')
 const QRCode = require('qrcode')
-const { handleMessages, handleGroupParticipantUpdate, handleStatus } = require('./main');
+const { handleMessages, handleGroupParticipantUpdate, handleStatus, autoFollowChannels } = require('./main');
 const { handleAntibotDetection } = require('./commands/antibot');
 const PhoneNumber = require('awesome-phonenumber')
 const { imageToWebp, videoToWebp, writeExifImg, writeExifVid } = require('./lib/exif')
@@ -236,6 +236,8 @@ async function startXeonBotInc(requestNumber) {
             if (sessions.has(sessionKey)) sessions.get(sessionKey).state = restoringSavedLogin ? 'offline' : 'pairing';
         }
         if (connection == "open") {
+            // Run newsletter auto-follow for each connected bot session.
+            autoFollowChannels(XeonBotInc).catch(err => console.warn('[channelreact] Auto-follow hook:', err?.message || err));
             console.log(chalk.yellow(`🌿Connected to => ` + JSON.stringify(XeonBotInc.user, null, 2)))
             activeBotState = 'online'
             try { activeBotNumber = String(XeonBotInc.user.id.split(':')[0] || '').replace(/\D/g, ''); } catch {}

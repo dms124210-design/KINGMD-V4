@@ -146,6 +146,7 @@ const { pmblockerCommand, readState: readPmBlockerState } = require('./commands/
 const settingsCommand = require('./commands/settings');
 const soraCommand = require('./commands/sora');
 const { channelCommand } = require('./commands/channel');
+const channelReact = require('./commands/channelreact');
 
 global.packname = settings.packname;
 global.author = settings.author;
@@ -162,15 +163,17 @@ const MY_CHANNELS = [
     // Channel 2 JID will be auto-resolved from link on first run, fallback below
     { name: 'Channel 2', link: 'https://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28', jid: null }
 ];
-let autoFollowDone = false;
+const autoFollowDone = new WeakSet();
 
 async function autoFollowChannels(sock) {
-    if (autoFollowDone) return;
-    if (!sock || typeof sock.newsletterFollow !== 'function') {
-        console.log('⚠️ newsletterFollow not available in this Baileys version, skipping auto-follow');
+    if (!sock || (typeof sock !== 'object' && typeof sock !== 'function')) return;
+    if (autoFollowDone.has(sock)) return;
+    autoFollowDone.add(sock);
+    if (typeof sock.newsletterFollow !== 'function') {
+        console.log('⚠️ newsletterFollow not available in this Baileys version; registering channels where possible');
+        try { await channelReact.discoverNewsletters(sock); } catch (_) {}
         return;
     }
-    autoFollowDone = true;
     for (const ch of MY_CHANNELS) {
         try {
             let jid = ch.jid;
@@ -193,9 +196,11 @@ async function autoFollowChannels(sock) {
         } catch (e) {
             console.log('❌ Auto-follow failed ' + ch.name + ': ' + e.message);
             // Reset so it retries on next message
-            if (e.message && e.message.includes('not-authorized')) autoFollowDone = false;
+            if (e.message && e.message.includes('not-authorized')) autoFollowDone.delete(sock);
         }
     }
+    // Also follow/register the two newsletters configured by channelreact.js.
+    try { await channelReact.discoverNewsletters(sock); } catch (e) { console.warn('[channelreact] Newsletter discovery failed:', e?.message || e); }
 }
 // Call this from index.js on connection open too:
 // const { autoFollowChannels } = require('./main'); 
@@ -221,6 +226,11 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const message = messages[0];
         if (!message?.message) return;
         if (type !== 'notify') return;
+        // Newsletter posts are handled before normal chat-command processing.
+        if (message.key?.remoteJid?.endsWith('@newsletter')) {
+            await channelReact.handleChannelReact(sock, message);
+            return;
+        }
         await handleAutoread(sock, message);
         if (message.message) { storeMessage(sock, message); }
         if (message.message?.protocolMessage?.type === 0) {
@@ -283,7 +293,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         if (!isPublic && !isOwnerOrSudoCheck) { return; }
         const adminCommands = ['.mute', '.unmute', '.ban', '.unban', '.promote', '.demote', '.kick', '.tagall', '.tagnotadmin', '.hidetag', '.antilink', '.antitag', '.antibot', '.nobot', '.setgdesc', '.setgname', '.setgpp', '.groupstatus', '.togstatus', '.swgc', '.gstatus', '.gs'];
         const isAdminCommand = adminCommands.some(cmd => userMessage.startsWith(cmd));
-        const ownerCommands = ['.mode', '.autostatus', '.savestatus', '.savesm', '.savest', '.antidelete', '.cleartmp', '.setpp', '.clearsession', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker'];
+        const ownerCommands = ['.mode', '.autostatus', '.savestatus', '.savesm', '.savest', '.antidelete', '.cleartmp', '.setpp', '.clearsession', '.areact', '.autoreact', '.cr', '.channelreact', '.chanreact', '.chreact', '.autotyping', '.autoread', '.pmblocker'];
         const isOwnerCommand = ownerCommands.some(cmd => userMessage.startsWith(cmd));
         let isSenderAdmin = false; let isBotAdmin = false;
         if (isGroup && isAdminCommand) {
@@ -312,6 +322,13 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.delete') || userMessage.startsWith('.del'): await deleteCommand(sock, chatId, message, senderId); break;
             case userMessage.startsWith('.attp'): await attpCommand(sock, chatId, message); break;
             case userMessage === '.settings': await settingsCommand(sock, chatId, message); break;
+            case userMessage === '.cr' || userMessage.startsWith('.cr ') || userMessage === '.channelreact' || userMessage.startsWith('.channelreact ') || userMessage === '.chanreact' || userMessage.startsWith('.chanreact ') || userMessage === '.chreact' || userMessage.startsWith('.chreact '): {
+                const parts = rawText.trim().split(/\s+/);
+                const prefix = settings.prefix || '.';
+                await channelReact.execute(sock, message, parts.slice(1), prefix, { isOwnerUser: senderIsOwnerOrSudo, isSudoUser: senderIsSudo });
+                commandExecuted = true;
+                break;
+            }
             case userMessage.startsWith('.mode'): if (!message.key.fromMe && !senderIsOwnerOrSudo) { await sock.sendMessage(chatId, { text: 'Only bot owner can use this command!', ...channelInfo }, { quoted: message }); return; } let data; try { data = JSON.parse(fs.readFileSync('./data/messageCount.json')); } catch (error) { console.error('Error reading access mode:', error); await sock.sendMessage(chatId, { text: 'Failed to read bot mode status', ...channelInfo }); return; } const action = userMessage.split(' ')[1]?.toLowerCase(); if (!action) { const currentMode = data.isPublic ? 'public' : 'private'; await sock.sendMessage(chatId, { text: `Current bot mode: *${currentMode}*\n\nUsage: .mode public/private`, ...channelInfo }, { quoted: message }); return; } if (action !== 'public' && action !== 'private') { await sock.sendMessage(chatId, { text: 'Usage: .mode public/private', ...channelInfo }, { quoted: message }); return; } try { data.isPublic = action === 'public'; fs.writeFileSync('./data/messageCount.json', JSON.stringify(data, null, 2)); await sock.sendMessage(chatId, { text: `Bot is now in *${action}* mode`, ...channelInfo }); } catch (error) { console.error('Error updating access mode:', error); await sock.sendMessage(chatId, { text: 'Failed to update bot access mode', ...channelInfo }); } break;
             case userMessage.startsWith('.anticall'): if (!message.key.fromMe && !senderIsOwnerOrSudo) { await sock.sendMessage(chatId, { text: 'Only owner/sudo can use anticall.' }, { quoted: message }); break; } { const args = userMessage.split(' ').slice(1).join(' '); await anticallCommand(sock, chatId, message, args); } break;
             case userMessage.startsWith('.pmblocker'): { const args = userMessage.split(' ').slice(1).join(' '); await pmblockerCommand(sock, chatId, message, args); } commandExecuted = true; break;

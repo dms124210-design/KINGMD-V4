@@ -6,8 +6,8 @@ const settings = {
   botName: "KING MD V4",
   botOwner: 'KING MD V4', // Your name
   ownerNumber: '254726476468', //Set your number here without + symbol, just add country code & number without any space
-  giphyApiKey: 'qnl7ssQChTdPjsKta2Ax2LMaGXz303tq',
-  commandMode: "public",
+  giphyApiKey: '0029Vb9AwScF6sn47ClubG1Z',
+  commandMode: "public,private",
   maxStoreMessages: 20, 
   storeWriteInterval: 10000,
   description: "KING MD V4 WhatsApp automation bot.",
