@@ -2,17 +2,17 @@
 
 const settings = {
   packname: 'KING MD V4',
-  author: '‎',
+  author: 'Denzel Tech',
   botName: "KING MD V4",
-  botOwner: 'KING MD V4', // Your name
+  botOwner: 'Denzel Tech', // Bot creator display name
   ownerNumber: '254726476468', //Set your number here without + symbol, just add country code & number without any space
-  giphyApiKey: '0029Vb9AwScF6sn47ClubG1Z',
+  giphyApiKey: process.env.GIPHY_API_KEY || '',
   commandMode: "public,private",
   maxStoreMessages: 20, 
   storeWriteInterval: 10000,
   description: "KING MD V4 WhatsApp automation bot.",
   version: "3.0.8",
-  updateZipUrl: "https://github.com/mruniquehacker/Knightbot-MD/archive/refs/heads/main.zip",
+  updateZipUrl: process.env.UPDATE_ZIP_URL || '',
   // Media API (song, video, cards, etc.)
   knightApiUrl: process.env.KNIGHT_API_URL || 'https://knightbotapi.stream',
   knightApiKey: process.env.KNIGHT_API_KEY || 'knight',

@@ -58,13 +58,7 @@ const pairAttempts = new Map()
 global.botname = "KING MD V4"
 global.themeemoji = "•"
 
-// ✅ ONLY YOUR 2 CHANNELS - NOTHING ELSE
-const MY_CHANNEL_1_LINK = 'https://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z'
-const MY_CHANNEL_1_INVITE = '0029Vb9AwScF6sn47ClubG1Z'
-const MY_CHANNEL_1_JID = '120207367533840780@newsletter'
-const MY_CHANNEL_2_LINK = 'https://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28'
-const MY_CHANNEL_2_INVITE = '0029VbCwmFXDzgT4FzZm6d28'
-// Channel 2 JID is resolved automatically via newsletterMetadata below, fallback = Channel 1 JID so forwarding never breaks
+// Channel invite resolution and auto-follow are centralized in commands/channelreact.js.
 
 function generateGoodPassword() {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -212,7 +206,7 @@ async function startXeonBotInc(requestNumber) {
             if (XeonBotInc?.msgRetryCounterCache) { XeonBotInc.msgRetryCounterCache.clear() }
             try { await handleMessages(XeonBotInc, chatUpdate, true) } catch (err) {
                 console.error("Error in handleMessages:", err)
-                if (mek.key && mek.key.remoteJid) { await XeonBotInc.sendMessage(mek.key.remoteJid, { text: '❌ An error occurred while processing your message.', contextInfo: { forwardingScore: 1, isForwarded: true, forwardedNewsletterMessageInfo: { newsletterJid: MY_CHANNEL_1_JID, newsletterName: 'KING MD V4', serverMessageId: -1 } } }).catch(console.error); }
+                if (mek.key && mek.key.remoteJid) { await XeonBotInc.sendMessage(mek.key.remoteJid, { text: '❌ An error occurred while processing your message.', contextInfo: {} }).catch(console.error); }
             }
         } catch (err) { console.error("Error in messages.upsert:", err) }
     })
@@ -262,13 +256,11 @@ async function startXeonBotInc(requestNumber) {
                     welcomeSending.add(botNumber);
                     try {
                         const password = await getFirstManagePassword(botNumber);
-                        const jid1 = MY_CHANNEL_1_JID;
                         const welcomeText = `👋 WELCOME TO\n👑🔥 KING MD V4 🔥👑\n\n🤖 Your bot has been connected successfully and is now online ✅.\n\n- Type .menu to view all commands\n- Type .settings to check current settings\n\n📱 Bot Number\n└➤ \`\`\`\n+${botNumber}\n\`\`\`\n\n🔐 Manage-Bot Password\n└➤ \`\`\`\n${password}\n\`\`\`\n\n🌐 Bot Control Panel\n└➤ ${(process.env.KING_MD_PANEL_URL || process.env.PANEL_URL || settings.panelUrl) ? ('🌐 Bot Control Panel\n└➤ ' + String(process.env.KING_MD_PANEL_URL || process.env.PANEL_URL || settings.panelUrl).replace(/\/+$/, '') + '\n\n') : ''}\n\n📌 Open Manage Bot and enter this password to sign in.\n\n💡 FORGOT YOUR PASSWORD?\nType password (or .password) privately to this bot to receive the same saved password.\n\n⚠️ KEEP YOUR PASSWORD PRIVATE.`;
-                        const ctx = { forwardingScore: 999, isForwarded: true, forwardedNewsletterMessageInfo: { newsletterJid: jid1, newsletterName: 'KING MD V4', serverMessageId: 1 } };
                         const myJid = botNumber + '@s.whatsapp.net';
                         const dpPath = path.join(__dirname, 'assets', 'welcome.jpg');
-                        if (fs.existsSync(dpPath)) await XeonBotInc.sendMessage(myJid, { image: fs.readFileSync(dpPath), caption: welcomeText, contextInfo: ctx });
-                        else await XeonBotInc.sendMessage(myJid, { text: welcomeText, contextInfo: ctx });
+                        if (fs.existsSync(dpPath)) await XeonBotInc.sendMessage(myJid, { image: fs.readFileSync(dpPath), caption: welcomeText });
+                        else await XeonBotInc.sendMessage(myJid, { text: welcomeText });
                         // Persist only after WhatsApp accepted the welcome message.
                         markConnectionWelcomeSent(botNumber);
                     } finally { welcomeSending.delete(botNumber); }

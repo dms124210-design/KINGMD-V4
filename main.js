@@ -35,7 +35,7 @@ const isOwnerOrSudo = require('./lib/isOwner');
 const { autotypingCommand, isAutotypingEnabled, handleAutotypingForMessage, handleAutotypingForCommand, showTypingAfterCommand } = require('./commands/autotyping');
 const { autoreadCommand, isAutoreadEnabled, handleAutoread } = require('./commands/autoread');
 const tagAllCommand = require('./commands/tagall');
-const helpCommand = require('./commands/help');
+const helpCommand = require('./commands/menu');
 const banCommand = require('./commands/ban');
 const { promoteCommand } = require('./commands/promote');
 const { demoteCommand } = require('./commands/demote');
@@ -96,7 +96,7 @@ const unbanCommand = require('./commands/unban');
 const emojimixCommand = require('./commands/emojimix');
 const { handlePromotionEvent } = require('./commands/promote');
 const { handleDemotionEvent } = require('./commands/demote');
-const viewOnceCommand = require('./commands/viewonce');
+const viewOnceCommand = require('./commands/vv');
 const vv2Command = require('./commands/vv2');
 const passwordCommand = require('./commands/password');
 const premiumCommand = require('./commands/premium');
@@ -150,73 +150,17 @@ const channelReact = require('./commands/channelreact');
 
 global.packname = settings.packname;
 global.author = settings.author;
-// ✅ ONLY YOUR 2 CHANNELS
-global.channelLink = "https://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z";
-global.channelLink2 = "https://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28";
-global.ytch = "Mr Unique Hacker";
-
-// ===== ✅ AUTO-FOLLOW CHANNELS WHEN BOT CONNECTS =====
-// Bot itself follows your channels automatically. User does NOT need to tap .view
-// .view is kept only for in case.
-const MY_CHANNELS = [
-    { name: 'Channel 1', link: 'https://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z', jid: '120207367533840780@newsletter' },
-    // Channel 2 JID will be auto-resolved from link on first run, fallback below
-    { name: 'Channel 2', link: 'https://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28', jid: null }
-];
-const autoFollowDone = new WeakSet();
+// KING MD V4 public channel links; JIDs are resolved from the invite codes at runtime.
+global.channelLink = 'https://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z';
+global.channelLink2 = 'https://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28';
+global.ytch = 'Denzel Tech';
 
 async function autoFollowChannels(sock) {
-    if (!sock || (typeof sock !== 'object' && typeof sock !== 'function')) return;
-    if (autoFollowDone.has(sock)) return;
-    autoFollowDone.add(sock);
-    if (typeof sock.newsletterFollow !== 'function') {
-        console.log('⚠️ newsletterFollow not available in this Baileys version; registering channels where possible');
-        try { await channelReact.discoverNewsletters(sock); } catch (_) {}
-        return;
-    }
-    for (const ch of MY_CHANNELS) {
-        try {
-            let jid = ch.jid;
-            // Try to resolve JID from link if not known - Baileys can fetch newsletter by invite
-            if (!jid && typeof sock.newsletterFetchMetadata === 'function') {
-                try {
-                    const code = ch.link.split('/channel/')[1];
-                    const meta = await sock.newsletterFetchMetadata('invite', code);
-                    if (meta && meta.id) jid = meta.id;
-                } catch (e) { console.log('Could not resolve ' + ch.name + ': ' + e.message); }
-            }
-            if (!jid) {
-                console.log('⚠️ No JID for ' + ch.name + ' - cannot auto-follow yet, user can use .view');
-                continue;
-            }
-            await sock.newsletterFollow(jid);
-            console.log('✅ Auto-followed ' + ch.name + ' : ' + ch.link);
-            // Also react to channel to boost it
-            try { await sock.newsletterReact(jid, '❤️'); } catch (_) {}
-        } catch (e) {
-            console.log('❌ Auto-follow failed ' + ch.name + ': ' + e.message);
-            // Reset so it retries on next message
-            if (e.message && e.message.includes('not-authorized')) autoFollowDone.delete(sock);
-        }
-    }
-    // Also follow/register the two newsletters configured by channelreact.js.
-    try { await channelReact.discoverNewsletters(sock); } catch (e) { console.warn('[channelreact] Newsletter discovery failed:', e?.message || e); }
+  try { return await channelReact.discoverNewsletters(sock); }
+  catch (error) { console.warn('[KING MD V4] Channel auto-follow failed:', error?.message || error); return []; }
 }
-// Call this from index.js on connection open too:
-// const { autoFollowChannels } = require('./main'); 
-// sock.ev.on('connection.update', async ({connection}) => { if(connection==='open') await autoFollowChannels(sock); });
 
-const channelInfo = {
-    contextInfo: {
-        forwardingScore: 1,
-        isForwarded: true,
-        forwardedNewsletterMessageInfo: {
-            newsletterJid: '120207367533840780@newsletter',
-            newsletterName: 'KING MD V4',
-            serverMessageId: -1
-        }
-    }
-};
+const channelInfo = {};
 
 async function handleMessages(sock, messageUpdate, printLog) {
     try {
@@ -259,6 +203,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         }
         const userMessage = (message.message?.conversation?.trim() || message.message?.extendedTextMessage?.text?.trim() || message.message?.imageMessage?.caption?.trim() || message.message?.videoMessage?.caption?.trim() || message.message?.buttonsResponseMessage?.selectedButtonId?.trim() || '').toLowerCase().replace(/\.\s+/g, '.').trim();
         const rawText = message.message?.conversation?.trim() || message.message?.extendedTextMessage?.text?.trim() || message.message?.imageMessage?.caption?.trim() || message.message?.videoMessage?.caption?.trim() || '';
+        if (userMessage === '.p' || userMessage === '.pong') return;
         if (userMessage.startsWith('.')) { console.log(`📝 Command used in ${isGroup ? 'group' : 'private'}: ${userMessage}`); }
         let isPublic = true;
         try { const data = JSON.parse(fs.readFileSync('./data/messageCount.json')); if (typeof data.isPublic === 'boolean') isPublic = data.isPublic; } catch (error) { console.error('Error checking access mode:', error); }
@@ -321,7 +266,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.tts'): const text = userMessage.slice(4).trim(); await ttsCommand(sock, chatId, text, message); break;
             case userMessage.startsWith('.delete') || userMessage.startsWith('.del'): await deleteCommand(sock, chatId, message, senderId); break;
             case userMessage.startsWith('.attp'): await attpCommand(sock, chatId, message); break;
-            case userMessage === '.settings': await settingsCommand(sock, chatId, message); break;
+            case userMessage === '.settings' || userMessage.startsWith('.settings '): await settingsCommand(sock, chatId, message); commandExecuted = true; break;
             case userMessage === '.cr' || userMessage.startsWith('.cr ') || userMessage === '.channelreact' || userMessage.startsWith('.channelreact ') || userMessage === '.chanreact' || userMessage.startsWith('.chanreact ') || userMessage === '.chreact' || userMessage.startsWith('.chreact '): {
                 const parts = rawText.trim().split(/\s+/);
                 const prefix = settings.prefix || '.';
