@@ -127,9 +127,9 @@ function copyRecursive(src, dest, ignore = [], relative = '', outList = []) {
 }
 
 async function updateViaZip(sock, chatId, message, zipOverride) {
-    const zipUrl = (zipOverride || settings.updateZipUrl || process.env.UPDATE_ZIP_URL || '').trim();
+    const zipUrl = (zipOverride || process.env.UPDATE_ZIP_URL || settings.updateZipUrl || '').trim();
     if (!zipUrl) {
-        throw new Error('No ZIP URL configured. Set settings.updateZipUrl or UPDATE_ZIP_URL env.');
+        throw new Error('No KING MD V4 update source is configured. Set UPDATE_ZIP_URL to your own GitHub repository ZIP, or use .update <your-repository-zip-url>.');
     }
     const tmpDir = path.join(process.cwd(), 'tmp');
     if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
