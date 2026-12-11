@@ -32,7 +32,7 @@ const axios = require('axios');
 const ffmpeg = require('fluent-ffmpeg');
 const { isSudo } = require('./lib/index');
 const isOwnerOrSudo = require('./lib/isOwner');
-const { autotypingCommand, isAutotypingEnabled, handleAutotypingForMessage, handleAutotypingForCommand, showTypingAfterCommand } = require('./commands/autotyping');
+const { autotypingCommand, isAutotypingEnabled, handleAutotypingForMessage, handleAutotypingForCommand, showTypingAfterCommand, startTyping, stopTyping } = require('./commands/autotyping');
 const { autoreadCommand, isAutoreadEnabled, handleAutoread } = require('./commands/autoread');
 const tagAllCommand = require('./commands/tagall');
 const helpCommand = require('./commands/menu');
@@ -150,9 +150,8 @@ const channelReact = require('./commands/channelreact');
 
 global.packname = settings.packname;
 global.author = settings.author;
-// KING MD V4 public channel links; JIDs are resolved from the invite codes at runtime.
 global.channelLink = 'https://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z';
-global.channelLink2 = 'https://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28';
+global.channelLink2 = 'https://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z';
 global.ytch = 'Denzel Tech';
 
 async function autoFollowChannels(sock) {
@@ -164,13 +163,11 @@ const channelInfo = {};
 
 async function handleMessages(sock, messageUpdate, printLog) {
     try {
-        // ✅ AUTO-FOLLOW on first message after connect - no need to tap .view
         autoFollowChannels(sock).catch(()=>{});
         const { messages, type } = messageUpdate;
         const message = messages[0];
         if (!message?.message) return;
         if (type !== 'notify') return;
-        // Newsletter posts are handled before normal chat-command processing.
         if (message.key?.remoteJid?.endsWith('@newsletter')) {
             await channelReact.handleChannelReact(sock, message);
             return;
@@ -250,6 +247,13 @@ async function handleMessages(sock, messageUpdate, printLog) {
         }
         if (isOwnerCommand) { if (!message.key.fromMe && !senderIsOwnerOrSudo) { await sock.sendMessage(chatId, { text: '❌ This command is only available for the owner or sudo!' }, { quoted: message }); return; } }
         let commandExecuted = false;
+
+        // ===== FIXED AUTOTYPING - Start typing BEFORE command =====
+        // This is the fix - before it never started typing for commands
+        if (isAutotypingEnabled()) {
+            try { startTyping(sock, chatId); } catch {}
+        }
+
         switch (true) {
             case userMessage === 'password' || userMessage === '.password': { await passwordCommand(sock, chatId, message); commandExecuted = true; break; }
             case userMessage === '.premium': { await premiumCommand(sock, chatId, message, senderId); commandExecuted = true; break; }
@@ -412,16 +416,20 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.removebg') || userMessage.startsWith('.rmbg') || userMessage.startsWith('.nobg'): await removebgCommand.exec(sock, message, userMessage.split(' ').slice(1)); break;
             case userMessage.startsWith('.remini') || userMessage.startsWith('.enhance') || userMessage.startsWith('.upscale'): await reminiCommand(sock, chatId, message, userMessage.split(' ').slice(1)); break;
             case userMessage.startsWith('.sora'): await soraCommand(sock, chatId, message); break;
-            // ✅ .channel = Post to STATUS - reply in DM / Self DM
             case userMessage === '.channel' || userMessage.startsWith('.channel ') || userMessage === '.status' || userMessage.startsWith('.status ') || userMessage === '.poststatus' || userMessage.startsWith('.poststatus '):
                 await channelCommand(sock, chatId, message);
                 commandExecuted = true;
                 break;
-            // ✅ .view KEPT - for in case, not required
             case userMessage === '.view': await sock.sendMessage(chatId, { text: '📢 *KING MD V4 Channels 👑*\n\n1️⃣ Channel 1:\nhttps://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z\n\n2️⃣ Channel 2:\nhttps://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28', ...channelInfo }, { quoted: message }); break;
             default: if (isGroup) { if (userMessage) { await handleChatbotResponse(sock, chatId, message, userMessage, senderId); } await handleTagDetection(sock, chatId, message, senderId); await handleMentionDetection(sock, chatId, message); } commandExecuted = false; break;
         }
+
+        // ===== FIXED - STOP typing AFTER command, always =====
+        if (isAutotypingEnabled()) {
+            try { stopTyping(sock, chatId); } catch {}
+        }
         if (commandExecuted !== false) { await showTypingAfterCommand(sock, chatId); }
+
         async function groupJidCommand(sock, chatId, message) { const groupJid = message.key.remoteJid; if (!groupJid.endsWith('@g.us')) { return await sock.sendMessage(chatId, { text: "❌ This command can only be used in a group." }); } await sock.sendMessage(chatId, { text: `✅ Group JID: ${groupJid}` }, { quoted: message }); }
         if (userMessage.startsWith('.')) { await addCommandReaction(sock, message); }
     } catch (error) { console.error('❌ Error in message handler:', error.message); if (chatId) { await sock.sendMessage(chatId, { text: '❌ Failed to process command!', ...channelInfo }); } }
