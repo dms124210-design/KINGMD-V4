@@ -1,0 +1,3 @@
+const { getConfig, reply, ownerOnly } = require('./store');
+async function ghost(sock,chat,msg,args=''){if(!(await ownerOnly(sock,chat,msg)))return reply(sock,chat,msg,'❌ Owner/sudo only.');const {cfg,save}=getConfig(sock);const v=String(args).trim().toLowerCase();if(!['on','off','enable','disable','status'].includes(v))return reply(sock,chat,msg,`Usage: .ghost on/off\nStatus: ${cfg.ghost?'ON':'OFF'}`);if(v!=='status')cfg.ghost=['on','enable'].includes(v);save();try{await sock.sendPresenceUpdate(cfg.ghost?'unavailable':'available',chat);}catch{}return reply(sock,chat,msg,`👻 Ghost presence preference ${cfg.ghost?'enabled':'disabled'}. WhatsApp may still show activity; this is not an invisibility guarantee.`);}
+module.exports=ghost;

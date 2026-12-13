@@ -1,0 +1,4 @@
+const timers = new Map();
+const { reply, ownerOnly } = require('./store');
+async function schedule(sock,chat,msg,args=''){ if(!(await ownerOnly(sock,chat,msg))) return reply(sock,chat,msg,'❌ Owner/sudo only.'); const m=String(args).trim().match(/^(\d{1,4})\s+([\s\S]+)/); if(!m) return reply(sock,chat,msg,'Usage: .schedule <minutes> <message> (1–1440 minutes)'); const minutes=Number(m[1]); if(!Number.isInteger(minutes)||minutes<1||minutes>1440) return reply(sock,chat,msg,'Choose a delay from 1 to 1440 minutes.'); const id=`${chat}:${Date.now()}`; const timer=setTimeout(async()=>{timers.delete(id); try{await sock.sendMessage(chat,{text:`⏰ *Scheduled message*\n\n${m[2]}`});}catch(e){console.error('[schedule]',e.message);}},minutes*60000); if(timer.unref)timer.unref(); timers.set(id,timer); return reply(sock,chat,msg,`✅ Message scheduled in ${minutes} minute(s). Note: scheduled messages are cleared if the bot process restarts.`); }
+module.exports=schedule;

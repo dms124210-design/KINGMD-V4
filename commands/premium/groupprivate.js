@@ -1,0 +1,3 @@
+const { getConfig, reply, ownerOnly } = require('./store');
+async function groupprivate(sock,chat,msg,args=''){ if(!(await ownerOnly(sock,chat,msg))) return reply(sock,chat,msg,'❌ Owner/sudo only.'); const {cfg,save}=getConfig(sock); const v=String(args).trim().toLowerCase(); if(!['on','off','enable','disable','status'].includes(v)) return reply(sock,chat,msg,`Usage: .groupprivate on/off\nStatus: ${cfg.groupprivate?'ON':'OFF'}`); if(v!=='status') cfg.groupprivate=['on','enable'].includes(v); save(); return reply(sock,chat,msg,`🔒 Group-private mode is ${cfg.groupprivate?'ON':'OFF'}. ${cfg.groupprivate?'Non-command group messages will be ignored.':''}`); }
+module.exports=groupprivate;

@@ -1,0 +1,3 @@
+const { getConfig, reply, ownerOnly } = require('./store');
+async function autoreply(sock, chat, msg, args='') { if (!(await ownerOnly(sock,chat,msg))) return reply(sock,chat,msg,'❌ Owner/sudo only.'); const {cfg,save}=getConfig(sock); const v=String(args).trim().toLowerCase(); if (!['on','off','enable','disable','status'].includes(v)) return reply(sock,chat,msg,`Usage: .autoreply on/off\nStatus: ${cfg.autoreply?'ON':'OFF'}`); if(v!=='status') cfg.autoreply=['on','enable'].includes(v); save(); return reply(sock,chat,msg,`🤖 Auto-reply is ${cfg.autoreply?'ON':'OFF'}.`); }
+module.exports=autoreply;

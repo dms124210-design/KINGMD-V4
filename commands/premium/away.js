@@ -1,0 +1,3 @@
+const { getConfig, reply, ownerOnly } = require('./store');
+async function away(sock,chat,msg,args=''){ if(!(await ownerOnly(sock,chat,msg))) return reply(sock,chat,msg,'❌ Owner/sudo only.'); const {cfg,save}=getConfig(sock); const value=String(args).trim(); if(!value) return reply(sock,chat,msg,`Usage: .away <message> | .away off\nStatus: ${cfg.away?'ON':'OFF'}\nMessage: ${cfg.awayMessage}`); if(/^off|disable$/i.test(value)){cfg.away=false;} else {cfg.away=true; if(!/^(on|enable)$/i.test(value)) cfg.awayMessage=value.slice(0,1000);} save(); return reply(sock,chat,msg,cfg.away?`🌙 Away mode enabled.\n${cfg.awayMessage}`:'✅ Away mode disabled.'); }
+module.exports=away;
