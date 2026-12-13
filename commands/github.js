@@ -11,7 +11,7 @@ async function githubCommand(sock, chatId, message) {
     const res = await fetch(`https://api.github.com/repos/${repo}`, { headers: { 'User-Agent': 'KING-MD-V4' }, timeout: 12000 });
     if (!res.ok) throw new Error(`GitHub API returned ${res.status}`);
     const json = await res.json();
-    const txt = `*乂 KING MD V4 REPOSITORY 乂*\n\n✩ *Name:* ${json.full_name}\n✩ *Watchers:* ${json.watchers_count}\n✩ *Size:* ${(json.size / 1024).toFixed(2)} MB\n✩ *Last Updated:* ${moment(json.updated_at).format('DD/MM/YY - HH:mm:ss')}\n✩ *URL:* ${json.html_url}\n✩ *Forks:* ${json.forks_count}\n✩ *Stars:* ${json.stargazers_count}`;
+    const txt = `*乂 KINGHENZ V4 REPOSITORY 乂*\n\n✩ *Name:* ${json.full_name}\n✩ *Watchers:* ${json.watchers_count}\n✩ *Size:* ${(json.size / 1024).toFixed(2)} MB\n✩ *Last Updated:* ${moment(json.updated_at).format('DD/MM/YY - HH:mm:ss')}\n✩ *URL:* ${json.html_url}\n✩ *Forks:* ${json.forks_count}\n✩ *Stars:* ${json.stargazers_count}`;
     const imgPath = path.join(__dirname, '../assets/bot_image.jpg');
     if (fs.existsSync(imgPath)) await sock.sendMessage(chatId, { image: fs.readFileSync(imgPath), caption: txt }, { quoted: message });
     else await sock.sendMessage(chatId, { text: txt }, { quoted: message });

@@ -25,7 +25,7 @@ function captionFor(dl) {
   const views = formatViews(dl.views);
   const likes = formatViews(dl.likes);
   const duration = dl.duration ? `${dl.duration}s` : "—";
-  return `🎬 ${title}\nArtist: ${artist} ${username}\nViews: ${views}\nLikes: ${likes}\nDuration: ${duration}\n\nReply 1 to get AUDIO 🎵\n\nPowered by KING MD V4`;
+  return `🎬 ${title}\nArtist: ${artist} ${username}\nViews: ${views}\nLikes: ${likes}\nDuration: ${duration}\n\nReply 1 to get AUDIO 🎵\n\nPowered by KINGHENZ V4`;
 }
 
 async function tikwmFast(url) {
@@ -102,7 +102,7 @@ async function tiktokCommand(sock, chatId, message) {
         audio: { url: audioUrl },
         mimetype: 'audio/mpeg',
         fileName: `${last.title || 'TikTok'}.mp3`,
-        caption: `🎵 ${last.title}\nArtist: ${last.author}\nViews: ${formatViews(last.views)}\n\nPowered by KING MD V4`
+        caption: `🎵 ${last.title}\nArtist: ${last.author}\nViews: ${formatViews(last.views)}\n\nPowered by KINGHENZ V4`
       }, { quoted: message });
       return;
     }
@@ -142,7 +142,7 @@ async function tiktokCommand(sock, chatId, message) {
     } catch {}
     const channelContext = channelJid ? {
       forwardingScore: 999, isForwarded: true,
-      forwardedNewsletterMessageInfo: { newsletterJid: channelJid, newsletterName: "KING MD V4", serverMessageId: 1 }
+      forwardedNewsletterMessageInfo: { newsletterJid: channelJid, newsletterName: "KINGHENZ V4", serverMessageId: 1 }
     } : {};
 
     if (dl.images?.length && !dl.download) {

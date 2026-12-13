@@ -1,4 +1,4 @@
-// KING MD V4 - Newsletter auto-reactions and channel auto-follow.
+// KINGHENZ V4 - Newsletter auto-reactions and channel auto-follow.
 // Settings are stored locally in data/channelreact.json; no extra dependency is needed.
 'use strict';
 
@@ -136,7 +136,7 @@ async function discoverNewsletters(sock) {
 }
 
 function getBotName() {
-  return 'KING MD V4';
+  return 'KINGHENZ V4';
 }
 
 async function execute(sock, message, args = [], prefix = '.', context = {}) {

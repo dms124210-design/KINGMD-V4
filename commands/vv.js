@@ -1,4 +1,4 @@
-// KING MD V4 - .vv media helper
+// KINGHENZ V4 - .vv media helper
 // It can resend ordinary quoted media. It intentionally does not bypass WhatsApp View Once.
 'use strict';
 
@@ -36,7 +36,7 @@ async function vvCommand(sock, chatId, message) {
   const unwrapped = unwrapMessage(quoted);
   if (!unwrapped || unwrapped.viewOnce) {
     return sock.sendMessage(chatId, {
-      text: '🔒 This is a View Once message. KING MD V4 will not copy or bypass its one-time privacy setting. Ask the sender to resend it as a normal photo or video if they want you to keep it.'
+      text: '🔒 This is a View Once message. KINGHENZ V4 will not copy or bypass its one-time privacy setting. Ask the sender to resend it as a normal photo or video if they want you to keep it.'
     }, { quoted: message });
   }
 
@@ -55,7 +55,7 @@ async function vvCommand(sock, chatId, message) {
       { audio: buffer, mimetype: item.mimetype || 'audio/ogg; codecs=opus', ptt: !!item.ptt };
     return sock.sendMessage(chatId, payload, { quoted: message });
   } catch (error) {
-    console.error('[KING MD V4 .vv]', error?.message || error);
+    console.error('[KINGHENZ V4 .vv]', error?.message || error);
     return sock.sendMessage(chatId, { text: '❌ Could not download that media. Ask the sender to resend it as a normal attachment and try .vv again.' }, { quoted: message });
   }
 }

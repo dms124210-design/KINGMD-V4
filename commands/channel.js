@@ -89,7 +89,7 @@ async function channelCommand(sock, chatId, message) {
     }
 
     if (result && (result.key?.id || result.message)) {
-      await sock.sendMessage(chatId, { text: `✅ Posted to CHANNEL STATUS!\nMethod: ${methodUsed}\nMsg ID: ${result.key?.id}\nChannel: ${channelLink}\n\nGo to Updates → Channels → KING MD V4 → You will see it like Jawad TechX 👑` }, { quoted: message });
+      await sock.sendMessage(chatId, { text: `✅ Posted to CHANNEL STATUS!\nMethod: ${methodUsed}\nMsg ID: ${result.key?.id}\nChannel: ${channelLink}\n\nGo to Updates → Channels → KINGHENZ V4 → You will see it like Jawad TechX 👑` }, { quoted: message });
     } else {
       await sock.sendMessage(chatId, { text: `⚠️ WhatsApp did not return ID. Check channel manually.\nMethod: ${methodUsed}` }, { quoted: message });
     }
