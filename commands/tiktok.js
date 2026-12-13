@@ -1,4 +1,4 @@
-// tiktok.js - FAST + Reply 1 = Audio - Only 2 emojis - Denzel Tech
+// tiktok.js - KINGHENZ - Photo + Sound + Video - FAST + Reply 1 = Audio - Denzel Tech
 const axios = require('axios');
 
 const processedMessages = new Set();
@@ -24,20 +24,41 @@ function captionFor(dl) {
   const username = dl.username ? `@${dl.username}` : "";
   const views = formatViews(dl.views);
   const likes = formatViews(dl.likes);
+  const comments = formatViews(dl.comments);
+  const shares = formatViews(dl.shares);
   const duration = dl.duration ? `${dl.duration}s` : "—";
-  return `🎬 ${title}\nArtist: ${artist} ${username}\nViews: ${views}\nLikes: ${likes}\nDuration: ${duration}\n\nReply 1 to get AUDIO 🎵\n\nPowered by KINGHENZ V4`;
+  return `╔═══════════════════╗
+║ 💜 *KINGHENZ* 💜
+║ ⚡ *TIKTOK DOWNLOAD*
+╚═══════════════════╝
+
+🎬 *${title}*
+👤 Artist: *${artist} ${username}*
+
+╔═ *STATS* ═╗
+║ 👀 Views: *${views}*
+║ ❤️ Likes: *${likes}*
+║ 💬 Comments: *${comments}*
+║ 🔁 Shares: *${shares}*
+║ ⏱️ Duration: *${duration}*
+╚══════════════════╝
+
+Reply *1* to get AUDIO 🎵
+Powered by KINGHENZ`;
 }
 
 async function tikwmFast(url) {
-  const res = await axios.get(`https://api.tikwm.com/api/?url=${encodeURIComponent(url)}`, { timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+  const res = await axios.get(`https://www.tikwm.com/api/?url=${encodeURIComponent(url)}`, { timeout: 15000, headers: { 'User-Agent': 'Mozilla/5.0' } });
   const data = res.data?.data;
   if (!data) throw new Error('TikWM empty');
   const info = {
-    title: data.title || 'TikTok Video',
+    title: data.title || 'TikTok',
     author: data.author?.nickname || data.author?.unique_id || "Unknown Artist",
     username: data.author?.unique_id || "",
     views: data.play_count || 0,
     likes: data.digg_count || 0,
+    comments: data.comment_count || 0,
+    shares: data.share_count || 0,
     duration: data.duration || 0,
     images: data.images || null,
     audio: data.music || data.music_info?.play || null
@@ -48,14 +69,16 @@ async function tikwmFast(url) {
 }
 
 async function tiklyFast(url) {
-  const res = await axios.get(`https://api.tiklydown.eu.org/api/download?url=${encodeURIComponent(url)}`, { timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0' } });
+  const res = await axios.get(`https://api.tiklydown.eu.org/api/download?url=${encodeURIComponent(url)}`, { timeout: 15000, headers: { 'User-Agent': 'Mozilla/5.0' } });
   const d = res.data;
   const info = {
-    title: d.title || 'TikTok Video',
+    title: d.title || 'TikTok',
     author: d.author?.nickname || d.author?.name || "Unknown Artist",
     username: d.author?.unique_id || "",
     views: d.play_count || d.views || 0,
     likes: d.digg_count || 0,
+    comments: d.comment_count || 0,
+    shares: d.share_count || 0,
     duration: d.duration || 0,
     audio: d.music?.play || d.audio || null
   };
@@ -65,22 +88,32 @@ async function tiklyFast(url) {
   throw new Error('Tikly no video');
 }
 
-async function davidFast(url) {
-  const res = await axios.get(`https://apis.davidcyriltech.my.id/download/tiktok?url=${encodeURIComponent(url)}`, { timeout: 8000 });
-  const d = res.data?.result || res.data;
-  if (d?.video) return { title: d.title || 'TikTok Video', author: d.author?.nickname || "Unknown Artist", username: "", views: 0, likes: 0, duration: 0, download: d.video, audio: d.music || d.audio || null };
-  throw new Error('David API no video');
+async function expandUrl(url) {
+  try {
+    if (/vm\.tiktok\.com|vt\.tiktok\.com/i.test(url)) {
+      const res = await axios.get(url, { maxRedirects: 5, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X)' } });
+      const final = res.request?.res?.responseUrl || res.config?.url;
+      if (final && final.includes('tiktok.com')) return final;
+    }
+  } catch {}
+  return url;
 }
 
 async function resolveTikTokFast(url) {
-  const apis = [tikwmFast, tiklyFast, davidFast];
-  const results = await Promise.allSettled(apis.map(fn => fn(url)));
-  for (const r of results) {
-    if (r.status === 'fulfilled' && (r.value?.download || r.value?.images?.length)) {
-      return r.value;
-    }
+  url = await expandUrl(url);
+  const apis = [tikwmFast, tiklyFast];
+  for (const fn of apis) {
+    try {
+      const r = await fn(url);
+      if (r?.download || r?.images?.length) return r;
+    } catch {}
   }
   throw new Error('All TikTok servers busy, try again');
+}
+
+async function getBuffer(url) {
+  const res = await axios.get(url, { responseType: 'arraybuffer', timeout: 60000, headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.tiktok.com/' } });
+  return Buffer.from(res.data);
 }
 
 async function tiktokCommand(sock, chatId, message) {
@@ -91,18 +124,16 @@ async function tiktokCommand(sock, chatId, message) {
     // REPLY 1 = AUDIO
     if (cleanText === '1') {
       const last = lastTikTok.get(chatId);
-      if (!last) {
-        return sock.sendMessage(chatId, { text: 'No TikTok video found.\nFirst send a TikTok link, then reply 1.' }, { quoted: message });
-      }
+      if (!last) return sock.sendMessage(chatId, { text: 'No TikTok found.\nFirst send a TikTok link, then reply 1.' }, { quoted: message });
       await sock.sendMessage(chatId, { react: { text: "🎵", key: message.key } });
       await sock.sendMessage(chatId, { text: '🎵 Converting to audio...' }, { quoted: message });
-
       const audioUrl = last.audio || last.download;
+      const audioBuf = await getBuffer(audioUrl);
       await sock.sendMessage(chatId, {
-        audio: { url: audioUrl },
+        audio: audioBuf,
         mimetype: 'audio/mpeg',
-        fileName: `${last.title || 'TikTok'}.mp3`,
-        caption: `🎵 ${last.title}\nArtist: ${last.author}\nViews: ${formatViews(last.views)}\n\nPowered by KINGHENZ V4`
+        fileName: `${last.title || 'KINGHENZ'}.mp3`,
+        caption: `🎵 ${last.title}\nArtist: ${last.author}\nViews: ${formatViews(last.views)}\n\nPowered by KINGHENZ`
       }, { quoted: message });
       return;
     }
@@ -126,11 +157,8 @@ async function tiktokCommand(sock, chatId, message) {
     await sock.sendMessage(chatId, { text: '🎬 Downloading TikTok...' }, { quoted: message });
 
     const dl = await resolveTikTokFast(url);
-
     lastTikTok.set(chatId, dl);
-    setTimeout(() => {
-      if (lastTikTok.get(chatId) === dl) lastTikTok.delete(chatId);
-    }, 10 * 60 * 1000);
+    setTimeout(() => { if (lastTikTok.get(chatId) === dl) lastTikTok.delete(chatId); }, 10 * 60 * 1000);
 
     let channelJid = null;
     try {
@@ -142,23 +170,37 @@ async function tiktokCommand(sock, chatId, message) {
     } catch {}
     const channelContext = channelJid ? {
       forwardingScore: 999, isForwarded: true,
-      forwardedNewsletterMessageInfo: { newsletterJid: channelJid, newsletterName: "KINGHENZ V4", serverMessageId: 1 }
+      forwardedNewsletterMessageInfo: { newsletterJid: channelJid, newsletterName: "KINGHENZ", serverMessageId: 1 }
     } : {};
 
+    // PHOTO + SOUND MODE - even a photo with sound!
     if (dl.images?.length && !dl.download) {
-      for (let i = 0; i < Math.min(dl.images.length, 5); i++) {
+      await sock.sendMessage(chatId, { text: `🖼️ Photo post found! Downloading *${dl.images.length}* photos + sound...` }, { quoted: message });
+      for (let i = 0; i < Math.min(dl.images.length, 10); i++) {
+        const imgBuf = await getBuffer(dl.images[i]);
         await sock.sendMessage(chatId, {
-          image: { url: dl.images[i] },
-          caption: i === 0 ? captionFor(dl) : '',
+          image: imgBuf,
+          caption: i === 0 ? captionFor(dl) : `🖼️ Photo ${i+1}/${dl.images.length} - KINGHENZ`,
           contextInfo: channelContext
         }, { quoted: message });
       }
+      // SOUND FOR PHOTO POST - always send if available
       if (dl.audio) {
-        await sock.sendMessage(chatId, { audio: { url: dl.audio }, mimetype: 'audio/mpeg', contextInfo: channelContext }, { quoted: message });
+        const audBuf = await getBuffer(dl.audio);
+        await sock.sendMessage(chatId, {
+          audio: audBuf,
+          mimetype: 'audio/mpeg',
+          fileName: `${dl.title || 'KINGHENZ-Photo-Sound'}.mp3`,
+          caption: `🎵 Sound for this photo post\n${dl.title}\nArtist: ${dl.author}\nPowered by KINGHENZ`,
+          contextInfo: channelContext
+        }, { quoted: message });
+      } else {
+        await sock.sendMessage(chatId, { text: '⚠️ This photo post has no sound.' }, { quoted: message });
       }
     } else if (dl.download) {
+      const videoBuf = await getBuffer(dl.download);
       await sock.sendMessage(chatId, {
-        video: { url: dl.download },
+        video: videoBuf,
         mimetype: 'video/mp4',
         caption: captionFor(dl),
         contextInfo: channelContext
