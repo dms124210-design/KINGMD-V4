@@ -1,4 +1,4 @@
-// KING MD V4 - ALL FEATURES REAL STATUS - Denzel Tech - Owner Only
+// KINGHENZ V4 - ALL FEATURES REAL STATUS - Denzel Tech - Owner Only
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -93,7 +93,7 @@ async function settingsCommand(sock, chatId, message) {
   } catch {}
   const channelContext = channelJid ? {
     forwardingScore: 999, isForwarded: true,
-    forwardedNewsletterMessageInfo: { newsletterJid: channelJid, newsletterName: "KING MD V4", serverMessageId: 1 }
+    forwardedNewsletterMessageInfo: { newsletterJid: channelJid, newsletterName: "KINGHENZ V4", serverMessageId: 1 }
   } : {};
 
   const groups = {};
@@ -106,7 +106,7 @@ async function settingsCommand(sock, chatId, message) {
   }
 
   const lines = [
-    `👑 *KING MD V4 - ALL FEATURES*`,
+    `👑 *KINGHENZ V4 - ALL FEATURES*`,
     `Owner: Denzel Tech`,
     `🟢 ON: ${onCount} | 🔴 OFF: ${offCount} | Total: ${onCount + offCount}`,
     ``,
@@ -135,8 +135,11 @@ async function settingsCommand(sock, chatId, message) {
     ``,
     `Other: .mode public / .mode private`,
     ``,
-    `> All above are REAL - read from data/*.json + botSettings.json`,
-    `> To add a new future feature, just add 1 line in FEATURES list.`,
+    `👑 *PREMIUM MEMBERSHIP*`,
+    ``,
+    `Premium-only commands are kept in the premium command package.`,
+    `Use .premium to check this bot number's subscription status.`,
+    ``,
     `> KING NEVER SLEEPS 🔥`
   );
 
