@@ -7,7 +7,7 @@ const settings = {
   botName: "KING MD V4",
   botOwner: 'Denzel Tech', // Bot creator display name
   ownerNumber: '254726476468', //Set your number here without + symbol, just add country code & number without any space
-  giphyApiKey: process.env.GIPHY_API_KEY || '',
+  giphyApiKey: process.env.GIPHY_API_KEY || 'qnl7ssQChTdPjsKta2Ax2LMaGXz303tq',
   commandMode: "public,private",
   maxStoreMessages: 20, 
   storeWriteInterval: 10000,
