@@ -49,8 +49,6 @@ setInterval(() => {
 }, 30_000)
 let owner = JSON.parse(fs.readFileSync('./data/owner.json'))
 const sessions = new Map();
-// Reconnect one saved WhatsApp session at a time; timers are process-local and
-// credentials remain on disk across restarts and temporary network outages.
 const reconnectTimers = new Map();
 const reconnectAttempts = new Map();
 let activeSocket = null
@@ -61,6 +59,8 @@ global.botname = "KING MD V4"
 global.themeemoji = "•"
 
 // Channel invite resolution and auto-follow are centralized in commands/channelreact.js.
+// MAIN: 0029Vb9AwScF6sn47ClubG1Z
+// BACKUP: 0029VbCwmFXDzgT4FzZm6d28
 
 function generateGoodPassword() {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -111,7 +111,6 @@ async function syncManagePasswordToPanel(botNumber, candidatePassword) {
 async function getFirstManagePassword(botNumber) {
   const n = String(botNumber).replace(/\D/g, '');
   if (!n) throw new Error('Invalid bot number');
-  // The panel's first-write-wins record is authoritative across engine servers.
   let candidate = String(managePasswords[n] || '').replace(/\s/g, '').trim().toUpperCase();
   if (!/^[A-HJKMNP-Z2-9]{8}$/.test(candidate)) candidate = generateGoodPassword();
   const canonical = await syncManagePasswordToPanel(n, candidate);
@@ -136,9 +135,6 @@ function isNumberAlreadyRegistered(number){
     return creds && creds.registered === true;
   } catch { return false; }
 }
-// Migrate bots that already had a password on the old engine: that password was
-// created inside connection.open, so these registered sessions already received
-// (or attempted) their first welcome. Do not repeat it after deploying this fix.
 for (const n of Object.keys(managePasswords)) {
   if (!welcomeSent[n] && isNumberAlreadyRegistered(n)) welcomeSent[n] = 'migrated-existing-bot';
 }
@@ -184,7 +180,7 @@ async function startXeonBotInc(requestNumber) {
         const msgRetryCounterCache = new NodeCache()
         const XeonBotInc = makeWASocket({
             version, logger: pino({ level: 'silent' }), printQRInTerminal: false,
-            browser: ["Ubuntu", "Chrome", "20.0.04"],
+            browser: ["Mac OS", "Safari", "17.4.1"],
             auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })) },
             markOnlineOnConnect: true, generateHighQualityLinkPreview: true, syncFullHistory: false,
             getMessage: async (key) => { let jid = jidNormalizedUser(key.remoteJid); let msg = await store.loadMessage(jid, key.id); return msg?.message || "" },
@@ -227,12 +223,10 @@ async function startXeonBotInc(requestNumber) {
         if (connection === 'connecting') {
             const restoringSavedLogin = state.creds?.registered === true;
             console.log(chalk.yellow(restoringSavedLogin ? '🔄 Restoring saved WhatsApp session...' : '🔄 Connecting to WhatsApp...'));
-            // A previously paired bot is offline while reconnecting, never shown as a new pairing.
             activeBotState = restoringSavedLogin ? 'offline' : 'pairing';
             if (sessions.has(sessionKey)) sessions.get(sessionKey).state = restoringSavedLogin ? 'offline' : 'pairing';
         }
         if (connection == "open") {
-            // Run newsletter auto-follow for each connected bot session.
             autoFollowChannels(XeonBotInc).catch(err => console.warn('[channelreact] Auto-follow hook:', err?.message || err));
             console.log(chalk.yellow(`🌿Connected to => ` + JSON.stringify(XeonBotInc.user, null, 2)))
             activeBotState = 'online'
@@ -263,7 +257,6 @@ async function startXeonBotInc(requestNumber) {
                         const dpPath = path.join(__dirname, 'assets', 'welcome.jpg');
                         if (fs.existsSync(dpPath)) await XeonBotInc.sendMessage(myJid, { image: fs.readFileSync(dpPath), caption: welcomeText });
                         else await XeonBotInc.sendMessage(myJid, { text: welcomeText });
-                        // Persist only after WhatsApp accepted the welcome message.
                         markConnectionWelcomeSent(botNumber);
                     } finally { welcomeSending.delete(botNumber); }
                 }
@@ -280,8 +273,6 @@ async function startXeonBotInc(requestNumber) {
             if (isLoggedOut) {
                 activeBotState = 'offline';
                 if (numberForReconnect && activeBotNumber === numberForReconnect) activeBotNumber = "";
-                // WhatsApp explicitly revoked this login: this is the only disconnect
-                // path that removes the saved credentials.
                 try { rmSync(sessionFolder, { recursive: true, force: true }); } catch {}
                 const current = sessions.get(sessionKey);
                 if (current?.sock === XeonBotInc) sessions.delete(sessionKey);
@@ -292,8 +283,6 @@ async function startXeonBotInc(requestNumber) {
                 console.log(chalk.red('Session logged out. Please re-authenticate.'));
                 return;
             }
-            // Network loss, server restart, stream errors and conflicts all retain
-            // the auth files and retry automatically. A conflict is not a logout.
             if (numberForReconnect) {
                 const current = sessions.get(sessionKey);
                 if (current?.sock === XeonBotInc) sessions.delete(sessionKey);
@@ -567,7 +556,6 @@ try {
     if (existsSync(base)) {
         const folders = fs.readdirSync(base).filter(f => /^\d{8,15}$/.test(f));
         for (const num of folders) {
-            // Do not start incomplete folders or request a fresh pairing code.
             if (!isNumberAlreadyRegistered(num)) {
                 console.log(`[KING MD V4] Skipping ${num}: no valid registered creds.json yet`);
                 continue;
