@@ -99,7 +99,18 @@ const { handleDemotionEvent } = require('./commands/demote');
 const viewOnceCommand = require('./commands/vv');
 const vv2Command = require('./commands/vv2');
 const passwordCommand = require('./commands/password');
-const premiumCommand = require('./commands/premium');
+const premiumCommand = require('./commands/premium/checker');
+const premiumFeatures = require('./commands/premium/premium');
+const setbotppCommand = require('./commands/premium/setbotpp');
+const autoreplyCommand = require('./commands/premium/autoreply');
+const groupprivateCommand = require('./commands/premium/groupprivate');
+const awayCommand = require('./commands/premium/away');
+const scheduleCommand = require('./commands/premium/schedule');
+const filterCommand = require('./commands/premium/filter');
+const personaCommand = require('./commands/premium/persona');
+const ghostCommand = require('./commands/premium/ghost');
+const chreactCommand = require('./commands/premium/chreact');
+const pollvoteCommand = require('./commands/premium/pollvote');
 const clearSessionCommand = require('./commands/clearsession');
 const { autoStatusCommand, handleStatusUpdate } = require('./commands/autostatus');
 const savestatusCommand = require('./commands/savestatus');
@@ -156,7 +167,7 @@ global.ytch = 'Denzel Tech';
 
 async function autoFollowChannels(sock) {
   try { return await channelReact.discoverNewsletters(sock); }
-  catch (error) { console.warn('[KING MD V4] Channel auto-follow failed:', error?.message || error); return []; }
+  catch (error) { console.warn('[KINGHENZ V4] Channel auto-follow failed:', error?.message || error); return []; }
 }
 
 const channelInfo = {};
@@ -228,6 +239,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
             try { const pmState = readPmBlockerState(); if (pmState.enabled) { await sock.sendMessage(chatId, { text: pmState.message || 'Private messages are blocked. Please contact the owner in groups only.' }); await new Promise(r => setTimeout(r, 1500)); try { await sock.updateBlockStatus(chatId, 'block'); } catch (e) { } return; } } catch (e) { }
         }
         if (!userMessage.startsWith('.') && userMessage !== 'password') {
+            try {
+                const premiumStatus = await premiumCommand.checkPremium(sock, senderId);
+                if (premiumStatus.premium && await premiumFeatures.onMessage(sock, chatId, message, rawText)) return;
+            } catch (e) { console.error('[premium features] Incoming message handler:', e.message || e); }
             await handleAutotypingForMessage(sock, chatId, userMessage);
             if (isGroup) { await handleTagDetection(sock, chatId, message, senderId); await handleMentionDetection(sock, chatId, message); if (isPublic || isOwnerOrSudoCheck) { await handleChatbotResponse(sock, chatId, message, userMessage, senderId); } }
             return;
@@ -235,7 +250,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         if (!isPublic && !isOwnerOrSudoCheck) { return; }
         const adminCommands = ['.mute', '.unmute', '.ban', '.unban', '.promote', '.demote', '.kick', '.tagall', '.tagnotadmin', '.hidetag', '.antilink', '.antitag', '.antibot', '.nobot', '.setgdesc', '.setgname', '.setgpp', '.groupstatus', '.togstatus', '.swgc', '.gstatus', '.gs'];
         const isAdminCommand = adminCommands.some(cmd => userMessage.startsWith(cmd));
-        const ownerCommands = ['.mode', '.autostatus', '.savestatus', '.savesm', '.savest', '.antidelete', '.cleartmp', '.setpp', '.clearsession', '.areact', '.autoreact', '.cr', '.channelreact', '.chanreact', '.chreact', '.autotyping', '.autoread', '.pmblocker'];
+        const ownerCommands = ['.mode', '.autostatus', '.savestatus', '.savesm', '.savest', '.antidelete', '.cleartmp', '.setpp', '.clearsession', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker'];
         const isOwnerCommand = ownerCommands.some(cmd => userMessage.startsWith(cmd));
         let isSenderAdmin = false; let isBotAdmin = false;
         if (isGroup && isAdminCommand) {
@@ -257,6 +272,20 @@ async function handleMessages(sock, messageUpdate, printLog) {
         switch (true) {
             case userMessage === 'password' || userMessage === '.password': { await passwordCommand(sock, chatId, message); commandExecuted = true; break; }
             case userMessage === '.premium': { await premiumCommand(sock, chatId, message, senderId); commandExecuted = true; break; }
+            case /^\.(setbotpp|autoreply|groupprivate|away|schedule|filter|persona|ghost|pollvote)(?:\s|$)/i.test(rawText.trim()): {
+                const [cmd, ...parts] = rawText.trim().slice(1).split(/\s+/);
+                const args = parts.join(' ');
+                const handlers = { setbotpp: setbotppCommand, autoreply: autoreplyCommand, groupprivate: groupprivateCommand, away: awayCommand, schedule: scheduleCommand, filter: filterCommand, persona: personaCommand, ghost: ghostCommand, pollvote: pollvoteCommand };
+                const premiumStatus = await premiumCommand.checkPremium(sock, senderId);
+                if (!premiumStatus.premium) {
+                    await sock.sendMessage(chatId, { text: '👑 This command is available to KINGHENZ V4 Premium subscribers only. Use .premium to check your subscription.' }, { quoted: message });
+                    commandExecuted = true;
+                    break;
+                }
+                await handlers[cmd.toLowerCase()](sock, chatId, message, args);
+                commandExecuted = true;
+                break;
+            }
             case userMessage === '.simage': { const quotedMessage = message.message?.extendedTextMessage?.contextInfo?.quotedMessage; if (quotedMessage?.stickerMessage) { await simageCommand(sock, quotedMessage, chatId); } else { await sock.sendMessage(chatId, { text: 'Please reply to a sticker with the .simage command to convert it.', ...channelInfo }, { quoted: message }); } commandExecuted = true; break; }
             case userMessage.startsWith('.kick'): const mentionedJidListKick = message.message.extendedTextMessage?.contextInfo?.mentionedJid || []; await kickCommand(sock, chatId, senderId, mentionedJidListKick, message); break;
             case userMessage.startsWith('.mute'): { const parts = userMessage.trim().split(/\s+/); const muteArg = parts[1]; const muteDuration = muteArg !== undefined ? parseInt(muteArg, 10) : undefined; if (muteArg !== undefined && (isNaN(muteDuration) || muteDuration <= 0)) { await sock.sendMessage(chatId, { text: 'Please provide a valid number of minutes or use .mute with no number to mute immediately.', ...channelInfo }, { quoted: message }); } else { await muteCommand(sock, chatId, senderId, message, muteDuration); } } break;
@@ -274,7 +303,13 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.cr' || userMessage.startsWith('.cr ') || userMessage === '.channelreact' || userMessage.startsWith('.channelreact ') || userMessage === '.chanreact' || userMessage.startsWith('.chanreact ') || userMessage === '.chreact' || userMessage.startsWith('.chreact '): {
                 const parts = rawText.trim().split(/\s+/);
                 const prefix = settings.prefix || '.';
-                await channelReact.execute(sock, message, parts.slice(1), prefix, { isOwnerUser: senderIsOwnerOrSudo, isSudoUser: senderIsSudo });
+                const premiumStatus = await premiumCommand.checkPremium(sock, senderId);
+                if (!premiumStatus.premium) {
+                    await sock.sendMessage(chatId, { text: '👑 .chreact is available to KINGHENZ V4 Premium subscribers only. Use .premium to check your subscription.' }, { quoted: message });
+                    commandExecuted = true;
+                    break;
+                }
+                await chreactCommand(sock, chatId, message, parts.slice(1).join(' '));
                 commandExecuted = true;
                 break;
             }
@@ -420,7 +455,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 await channelCommand(sock, chatId, message);
                 commandExecuted = true;
                 break;
-            case userMessage === '.view': await sock.sendMessage(chatId, { text: '📢 *KING MD V4 Channels 👑*\n\n1️⃣ Channel 1:\nhttps://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z\n\n2️⃣ Channel 2:\nhttps://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28', ...channelInfo }, { quoted: message }); break;
+            case userMessage === '.view': await sock.sendMessage(chatId, { text: '📢 *KINGHENZ V4 Channels 👑*\n\n1️⃣ Channel 1:\nhttps://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z\n\n2️⃣ Channel 2:\nhttps://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28', ...channelInfo }, { quoted: message }); break;
             default: if (isGroup) { if (userMessage) { await handleChatbotResponse(sock, chatId, message, userMessage, senderId); } await handleTagDetection(sock, chatId, message, senderId); await handleMentionDetection(sock, chatId, message); } commandExecuted = false; break;
         }
 

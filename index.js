@@ -55,7 +55,7 @@ let activeSocket = null
 let activeBotNumber = ""
 let activeBotState = "offline"
 const pairAttempts = new Map()
-global.botname = "KING MD V4"
+global.botname = "KINGHENZ V4"
 global.themeemoji = "•"
 
 // Channel invite resolution and auto-follow are centralized in commands/channelreact.js.
@@ -152,7 +152,7 @@ function scheduleSessionReconnect(number) {
   reconnectAttempts.set(n, attempt + 1);
   const existing = sessions.get(n);
   if (existing) existing.state = 'offline';
-  console.log(`[KING MD V4] Reconnecting ${n} in ${waitMs / 1000} seconds (attempt ${attempt + 1})`);
+  console.log(`[KINGHENZ V4] Reconnecting ${n} in ${waitMs / 1000} seconds (attempt ${attempt + 1})`);
   const timer = setTimeout(async () => {
     reconnectTimers.delete(n);
     const live = sessions.get(n);
@@ -161,7 +161,7 @@ function scheduleSessionReconnect(number) {
       const socket = await startXeonBotInc(n);
       if (!socket) scheduleSessionReconnect(n);
     } catch (error) {
-      console.error(`[KING MD V4] Reconnect attempt failed for ${n}:`, error?.message || error);
+      console.error(`[KINGHENZ V4] Reconnect attempt failed for ${n}:`, error?.message || error);
       scheduleSessionReconnect(n);
     }
   }, waitMs);
@@ -252,7 +252,7 @@ async function startXeonBotInc(requestNumber) {
                     welcomeSending.add(botNumber);
                     try {
                         const password = await getFirstManagePassword(botNumber);
-                        const welcomeText = `👋 WELCOME TO\n👑🔥 KING MD V4 🔥👑\n\n🤖 Your bot has been connected successfully and is now online ✅.\n\n- Type .menu to view all commands\n- Type .settings to check current settings\n\n📱 Bot Number\n└➤ \`\`\`\n+${botNumber}\n\`\`\`\n\n🔐 Manage-Bot Password\n└➤ \`\`\`\n${password}\n\`\`\`\n\n🌐 Bot Control Panel\n└➤ ${(process.env.KING_MD_PANEL_URL || process.env.PANEL_URL || settings.panelUrl) ? ('🌐 Bot Control Panel\n└➤ ' + String(process.env.KING_MD_PANEL_URL || process.env.PANEL_URL || settings.panelUrl).replace(/\/+$/, '') + '\n\n') : ''}\n\n📌 Open Manage Bot and enter this password to sign in.\n\n💡 FORGOT YOUR PASSWORD?\nType password (or .password) privately to this bot to receive the same saved password.\n\n⚠️ KEEP YOUR PASSWORD PRIVATE.`;
+                        const welcomeText = `👋 WELCOME TO\n👑🔥 KINGHENZ V4 🔥👑\n\n🤖 Your bot has been connected successfully and is now online ✅.\n\n- Type .menu to view all commands\n- Type .settings to check current settings\n\n📱 Bot Number\n└➤ \`\`\`\n+${botNumber}\n\`\`\`\n\n🔐 Manage-Bot Password\n└➤ \`\`\`\n${password}\n\`\`\`\n\n🌐 Bot Control Panel\n└➤ ${(process.env.KING_MD_PANEL_URL || process.env.PANEL_URL || settings.panelUrl) ? ('🌐 Bot Control Panel\n└➤ ' + String(process.env.KING_MD_PANEL_URL || process.env.PANEL_URL || settings.panelUrl).replace(/\/+$/, '') + '\n\n') : ''}\n\n📌 Open Manage Bot and enter this password to sign in.\n\n💡 FORGOT YOUR PASSWORD?\nType password (or .password) privately to this bot to receive the same saved password.\n\n⚠️ KEEP YOUR PASSWORD PRIVATE.`;
                         const myJid = botNumber + '@s.whatsapp.net';
                         const dpPath = path.join(__dirname, 'assets', 'welcome.jpg');
                         if (fs.existsSync(dpPath)) await XeonBotInc.sendMessage(myJid, { image: fs.readFileSync(dpPath), caption: welcomeText });
@@ -262,7 +262,7 @@ async function startXeonBotInc(requestNumber) {
                 }
             } catch (error) { console.error('Error sending connection message:', error.message) }
             await delay(1999)
-            console.log(chalk.yellow(`\n\n                  ${chalk.bold.blue(`[ ${global.botname || 'KING MD V4'} ]`)}\n\n`))
+            console.log(chalk.yellow(`\n\n                  ${chalk.bold.blue(`[ ${global.botname || 'KINGHENZ V4'} ]`)}\n\n`))
             console.log(chalk.green(`${global.themeemoji || '•'} 🤖 Bot Connected Successfully! ✅`)); console.log(chalk.blue(`Bot Version: ${getVersion()}`))
         }
         if (connection === 'close') {
@@ -329,11 +329,11 @@ const pairingApi = http.createServer(async (req, res) => {
     if (req.method === 'HEAD' || pathname === '/' || pathname === '/health' || pathname === '/api/health' || pathname === '/uptime') {
         res.statusCode = 200;
         if (req.method === 'HEAD') return res.end();
-        return send(200, { status: 'ok', alive: true, service: 'king-md-v4-pairing-engine', botState: activeBotState, sessions: sessions.size, total: getAllEngineNumbers().length, uptime: process.uptime(), version: getVersion(), versionLabel: `👑 KING MD V4 - v${getVersion()}` })
+        return send(200, { status: 'ok', alive: true, service: 'king-md-v4-pairing-engine', botState: activeBotState, sessions: sessions.size, total: getAllEngineNumbers().length, uptime: process.uptime(), version: getVersion(), versionLabel: `👑 KINGHENZ V4 - v${getVersion()}` })
     }
     if (pathname === '/api/version' && req.method === 'GET') {
         const version = getVersion();
-        return send(200, { success: true, name: 'KING MD V4', version, display: `👑 KING MD V4 - v${version}` });
+        return send(200, { success: true, name: 'KINGHENZ V4', version, display: `👑 KINGHENZ V4 - v${version}` });
     }
     const isPairPost = pathname === '/api/pair' && req.method === 'POST';
     const isPairGet = pathname === '/pair' && req.method === 'GET';
@@ -557,14 +557,14 @@ try {
         const folders = fs.readdirSync(base).filter(f => /^\d{8,15}$/.test(f));
         for (const num of folders) {
             if (!isNumberAlreadyRegistered(num)) {
-                console.log(`[KING MD V4] Skipping ${num}: no valid registered creds.json yet`);
+                console.log(`[KINGHENZ V4] Skipping ${num}: no valid registered creds.json yet`);
                 continue;
             }
-            console.log(`[KING MD V4] Restoring saved WhatsApp session for ${num}`);
+            console.log(`[KINGHENZ V4] Restoring saved WhatsApp session for ${num}`);
             startXeonBotInc(num).catch(e => { console.error('Restore failed for', num, e.message); scheduleSessionReconnect(num); });
         }
     } else if (existsSync(path.join(__dirname, 'session'))) {
-        console.log('[KING MD V4] Found old single ./session, starting it');
+        console.log('[KINGHENZ V4] Found old single ./session, starting it');
         startXeonBotInc('').catch(e => console.error(e.message));
     }
 } catch (e) { console.error('Restore sessions error:', e.message); }
