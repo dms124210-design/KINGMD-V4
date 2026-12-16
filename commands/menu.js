@@ -54,7 +54,7 @@ async function helpCommand(sock, chatId, message, custom = {}) {
 ├▢📚 Commands: *432*
 ├▢🌍 *${greet} | ${dayName}*
 ├▢🌐 *Free Bot:*
-https://kinghenz.up.railway.app
+https://kinghenz.vercel.app
 ╚════════◇◆◇═══════╝
 
 ╔═══════════════╗

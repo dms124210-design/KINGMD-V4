@@ -1,8 +1,6 @@
-/**
- * savestatus — owner only.
- * Reply to a status to save it, or turn on auto-save (rate-limited).
- * Single file: helpers + command. Designed to avoid WhatsApp flood / bans.
- */
+// KINGHENZ V4 - Save Status Dashboard - Denzel Tech
+// Reply to a status to save it, or turn on auto-save (rate-limited).
+// Designed to avoid WhatsApp flood / bans.
 
 const fs = require('fs');
 const path = require('path');
@@ -15,55 +13,64 @@ const STATE_FILE = path.join(__dirname, '../data/savestatus.json');
 const TIMEOUT_MS = 25000;
 const RECENT_MAX = 80;
 const RECENT_MS = 24 * 60 * 60 * 1000;
-const MAX_MEDIA_BYTES = 15 * 1024 * 1024; // 15MB — skip huge statuses
-const MIN_SAVE_GAP_MS = 12000; // min 12s between any saves
+const MAX_MEDIA_BYTES = 15 * 1024 * 1024; // 15MB
+const MIN_SAVE_GAP_MS = 12000;
 const MAX_AUTO_PER_HOUR = 20;
-const AUTO_DELAY_MS = 2500; // wait before auto-save send
+const AUTO_DELAY_MS = 2500;
 
 const recent = new Map();
-const savedIds = new Set(); // dedupe status message ids
+const savedIds = new Set();
 const autoHourly = [];
 let enabled = false;
 let saveQueue = Promise.resolve();
 let lastSaveAt = 0;
 let saving = false;
 
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
-}
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
 function loadState() {
   try {
     if (!fs.existsSync(STATE_FILE)) return;
     const data = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8') || '{}');
     enabled = data.enabled === true;
-  } catch {
-    enabled = false;
-  }
+  } catch { enabled = false; }
 }
-
-function isEnabled() {
-  return enabled;
-}
-
+function isEnabled() { return enabled; }
 function setEnabled(value) {
   enabled = value === true;
   try {
     const dir = path.dirname(STATE_FILE);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(STATE_FILE, JSON.stringify({ enabled }, null, 2));
-  } catch (error) {
-    console.error('[savestatus] save failed:', error.message);
-  }
+
+    const allPath = path.join(__dirname, '../data/botSettings.json');
+    let all = {};
+    try { all = JSON.parse(fs.readFileSync(allPath, 'utf8')); } catch {}
+    all.savestatus = enabled;
+    fs.writeFileSync(allPath, JSON.stringify(all, null, 2));
+  } catch (e) { console.error('[savestatus] save failed:', e.message); }
   return enabled;
 }
-
 loadState();
 
 function ownerJid(sock) {
   const raw = settings.ownerNumber || sock?.user?.id || '';
   const num = String(raw).split(':')[0].split('@')[0].replace(/\D/g, '');
   return num.length >= 8 ? `${num}@s.whatsapp.net` : null;
+}
+
+async function getChannelContext(sock) {
+  try {
+    const fn = sock.newsletterMetadata || sock.newsletterFetchMetadata;
+    if (typeof fn === 'function') {
+      const meta = await fn.call(sock, 'invite', '0029Vb9AwScF6sn47ClubG1Z');
+      if (meta?.id) return {
+        forwardingScore: 999, isForwarded: true,
+        forwardedNewsletterMessageInfo: { newsletterJid: meta.id, newsletterName: 'KINGHENZ V4', serverMessageId: 1 },
+      };
+    }
+  } catch {}
+  return {};
 }
 
 function unwrap(message) {
@@ -90,7 +97,6 @@ async function streamToBuffer(stream) {
   }
   return Buffer.concat(chunks);
 }
-
 async function downloadMediaRaw(mediaMsg, type) {
   const stream = await downloadContentFromMessage(mediaMsg, type);
   return streamToBuffer(stream);
@@ -99,7 +105,6 @@ async function downloadMediaRaw(mediaMsg, type) {
 function isValidMediaBuffer(buf, type) {
   if (!buf || buf.length < 64) return false;
   if (type === 'image') {
-    // jpeg / png / webp
     if (buf[0] === 0xff && buf[1] === 0xd8) return true;
     if (buf[0] === 0x89 && buf[1] === 0x50) return true;
     if (buf.slice(0, 4).toString() === 'RIFF') return true;
@@ -108,11 +113,9 @@ function isValidMediaBuffer(buf, type) {
   if (type === 'video') {
     return buf.slice(4, 8).toString('ascii') === 'ftyp' || buf.length > 2000;
   }
-  // audio / other
   return buf.length > 200;
 }
 
-/** Open status + wait so media keys exist (first-open needs longer) */
 async function prefetchStatus(sock, statusKey, waitMs = 2000) {
   if (!sock || !statusKey?.id) return;
   const key = {
@@ -121,47 +124,28 @@ async function prefetchStatus(sock, statusKey, waitMs = 2000) {
     participant: statusKey.participant || statusKey.participantAlt,
     fromMe: false,
   };
-  try {
-    await sock.readMessages([key]);
-  } catch (e) {
+  try { await sock.readMessages([key]); } catch (e) {
     console.log('[savestatus] readMessages:', e?.message || e);
   }
   await sleep(waitMs);
 }
 
-/**
- * Prefer downloadMediaMessage + updateMediaMessage (retries media keys).
- * Falls back to downloadContentFromMessage with retries.
- * Rejects tiny/invalid buffers so we never send a "Waiting for this message…" stub.
- */
 async function fetchStatusMedia(sock, fullMsg, mediaMsg, type) {
   let lastError;
   const mediaNode = mediaMsg || fullMsg?.message?.imageMessage || fullMsg?.message?.videoMessage || fullMsg?.message?.audioMessage;
 
-  // Refresh keys up front when possible
   if (fullMsg?.key && sock?.updateMediaMessage) {
-    try {
-      await sock.updateMediaMessage(fullMsg);
-      await sleep(500);
-    } catch {}
+    try { await sock.updateMediaMessage(fullMsg); await sleep(500); } catch {}
   }
 
-  // 1) Full message download with media refresh
   if (fullMsg?.key && fullMsg?.message && sock?.updateMediaMessage) {
     for (let attempt = 1; attempt <= 4; attempt++) {
       try {
         if (attempt > 1) {
-          try {
-            await sock.updateMediaMessage(fullMsg);
-          } catch {}
+          try { await sock.updateMediaMessage(fullMsg); } catch {}
           await sleep(1000 * attempt);
         }
-        const buf = await downloadMediaMessage(
-          fullMsg,
-          'buffer',
-          {},
-          { logger: undefined, reuploadRequest: sock.updateMediaMessage }
-        );
+        const buf = await downloadMediaMessage(fullMsg, 'buffer', {}, { logger: undefined, reuploadRequest: sock.updateMediaMessage });
         const out = Buffer.from(buf || []);
         if (out.length > MAX_MEDIA_BYTES) throw new Error('Status media too large (skipped)');
         if (isValidMediaBuffer(out, type)) return out;
@@ -173,7 +157,6 @@ async function fetchStatusMedia(sock, fullMsg, mediaMsg, type) {
     }
   }
 
-  // 2) Direct content stream with retries
   if (mediaNode) {
     for (let attempt = 1; attempt <= 4; attempt++) {
       try {
@@ -181,46 +164,37 @@ async function fetchStatusMedia(sock, fullMsg, mediaMsg, type) {
         const buf = await downloadMediaRaw(mediaNode, type);
         if (isValidMediaBuffer(buf, type)) return buf;
         lastError = new Error(`Invalid ${type} buffer (${buf?.length || 0}b)`);
-      } catch (err) {
-        lastError = err;
-      }
+      } catch (err) { lastError = err; }
     }
   }
-
   throw lastError || new Error('Failed to download status media');
 }
 
 function statusHeader(candidates) {
-  // participantAlt (phone) first, then participant (may be @lid)
   const who = lidToMention(candidates);
-  if (!who.jid) return { text: '💾 *Saved Status*', mentions: [] };
-  if (who.number) {
-    return { text: `💾 *Saved Status* from ${who.text}`, mentions: who.mentions };
-  }
-  // LID not mapped yet — still mention, but don't show raw lid as "+number"
-  return { text: `💾 *Saved Status* from ${who.text}`, mentions: who.mentions };
+  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const head =
+`╔═══════════════════╗
+║ 💜 *${bot}* 💜
+║ 💾 *SAVED STATUS*
+╚═══════════════════╝`;
+  if (!who.jid) return { text: head, mentions: [] };
+  return { text: `${head}\n👤 From: ${who.text}`, mentions: who.mentions };
 }
 
 function remember(msg) {
   if (!msg?.key?.id || msg.key.fromMe) return;
   if (msg.key.remoteJid !== 'status@broadcast') return;
   recent.set(msg.key.id, { msg, at: Date.now() });
-  while (recent.size > RECENT_MAX) {
-    recent.delete(recent.keys().next().value);
-  }
+  while (recent.size > RECENT_MAX) recent.delete(recent.keys().next().value);
 }
-
 function findRecent(id) {
   if (!id) return null;
   const hit = recent.get(id);
   if (!hit) return null;
-  if (Date.now() - hit.at > RECENT_MS) {
-    recent.delete(id);
-    return null;
-  }
+  if (Date.now() - hit.at > RECENT_MS) { recent.delete(id); return null; }
   return hit.msg;
 }
-
 function contextOf(msg) {
   const raw = unwrap(msg?.message) || msg?.message || {};
   return (
@@ -232,17 +206,11 @@ function contextOf(msg) {
     null
   );
 }
-
 function pruneHourly() {
   const cutoff = Date.now() - 60 * 60 * 1000;
   while (autoHourly.length && autoHourly[0] < cutoff) autoHourly.shift();
 }
-
-function canAutoSave() {
-  pruneHourly();
-  return autoHourly.length < MAX_AUTO_PER_HOUR;
-}
-
+function canAutoSave() { pruneHourly(); return autoHourly.length < MAX_AUTO_PER_HOUR; }
 async function waitGap() {
   const wait = MIN_SAVE_GAP_MS - (Date.now() - lastSaveAt);
   if (wait > 0) await sleep(wait);
@@ -255,51 +223,35 @@ async function saveStatusContent(sock, destJid, content, header, mentions = [], 
   const withMentions = (payload) => (mention.length ? { ...payload, mentions: mention } : payload);
   const isManual = opts.manual === true;
 
-  // Rate gap only for auto-save — manual should be immediate
   if (!isManual) await waitGap();
   if (saving) throw new Error('Another save is in progress — try again in a moment');
   saving = true;
   try {
-    // First open needs a real view + longer wait or WhatsApp sends a stub ("Waiting for this message…")
     if (statusKey?.id) await prefetchStatus(sock, statusKey, isManual ? 2200 : 1800);
 
-    const fullMsg =
-      statusKey?.id
-        ? {
-            key: {
-              remoteJid: 'status@broadcast',
-              id: statusKey.id,
-              participant: statusKey.participant || statusKey.participantAlt,
-              fromMe: false,
-            },
-            message: quoted,
-          }
-        : null;
+    const fullMsg = statusKey?.id
+      ? {
+          key: {
+            remoteJid: 'status@broadcast',
+            id: statusKey.id,
+            participant: statusKey.participant || statusKey.participantAlt,
+            fromMe: false,
+          },
+          message: quoted,
+        }
+      : null;
 
     if (quoted.imageMessage) {
       const buf = await fetchStatusMedia(sock, fullMsg, quoted.imageMessage, 'image');
       const caption = quoted.imageMessage.caption || '';
-      await sock.sendMessage(
-        destJid,
-        withMentions({
-          image: buf,
-          caption: caption ? `${header}\n\n${caption}` : header,
-        })
-      );
+      await sock.sendMessage(destJid, withMentions({ image: buf, caption: caption ? `${header}\n\n📝 ${caption}` : header }));
       lastSaveAt = Date.now();
       return 'image';
     }
     if (quoted.videoMessage) {
       const buf = await fetchStatusMedia(sock, fullMsg, quoted.videoMessage, 'video');
       const caption = quoted.videoMessage.caption || '';
-      await sock.sendMessage(
-        destJid,
-        withMentions({
-          video: buf,
-          caption: caption ? `${header}\n\n${caption}` : header,
-          mimetype: 'video/mp4',
-        })
-      );
+      await sock.sendMessage(destJid, withMentions({ video: buf, caption: caption ? `${header}\n\n📝 ${caption}` : header, mimetype: 'video/mp4' }));
       lastSaveAt = Date.now();
       return 'video';
     }
@@ -317,44 +269,32 @@ async function saveStatusContent(sock, destJid, content, header, mentions = [], 
     }
     const text = quoted.conversation || quoted.extendedTextMessage?.text;
     if (text) {
-      await sock.sendMessage(destJid, withMentions({ text: `${header}\n\n${text}` }));
+      await sock.sendMessage(destJid, withMentions({ text: `${header}\n\n📝 ${text}` }));
       lastSaveAt = Date.now();
       return 'text';
     }
     throw new Error('Unsupported status type');
-  } finally {
-    saving = false;
-  }
+  } finally { saving = false; }
 }
 
-/** Serialize auto-saves; errors logged (manual path awaits directly) */
 function enqueueSave(fn) {
   saveQueue = saveQueue.then(fn).catch((err) => {
     console.error('[savestatus] queue:', err?.message || err);
   });
   return saveQueue;
 }
-
 function hasMediaContent(msg) {
   const m = unwrap(msg);
-  return !!(
-    m?.imageMessage ||
-    m?.videoMessage ||
-    m?.audioMessage ||
-    m?.conversation ||
-    m?.extendedTextMessage
-  );
+  return !!(m?.imageMessage || m?.videoMessage || m?.audioMessage || m?.conversation || m?.extendedTextMessage);
 }
 
 async function autoSave(sock, msg) {
-  // Only real status messages — ignore reaction / empty updates
   if (!msg?.key?.id || !msg.message) return;
   if (msg.key.remoteJid !== 'status@broadcast') return;
   if (msg.key.fromMe) return;
 
   remember(msg);
   if (!enabled) return;
-
   if (savedIds.has(msg.key.id)) return;
   if (!canAutoSave()) {
     console.log('[savestatus] hourly limit reached — skipping auto-save');
@@ -362,29 +302,22 @@ async function autoSave(sock, msg) {
   }
 
   const age = msg.messageTimestamp ? Date.now() - Number(msg.messageTimestamp) * 1000 : 0;
-  if (age > 5 * 60 * 1000) return; // only fresh statuses
+  if (age > 5 * 60 * 1000) return;
 
   const dest = ownerJid(sock);
   if (!dest) return;
 
   savedIds.add(msg.key.id);
-  if (savedIds.size > 200) {
-    const first = savedIds.values().next().value;
-    savedIds.delete(first);
-  }
+  if (savedIds.size > 200) savedIds.delete(savedIds.values().next().value);
 
   enqueueSave(async () => {
     await sleep(AUTO_DELAY_MS);
-    const header = statusHeader([
-      msg.key.participantAlt,
-      msg.key.participant,
-      msg.key.remoteJidAlt,
-    ]);
+    const header = statusHeader([msg.key.participantAlt, msg.key.participant, msg.key.remoteJidAlt]);
     try {
       await saveStatusContent(sock, dest, msg.message, header.text, header.mentions, msg.key);
       autoHourly.push(Date.now());
     } catch (error) {
-      savedIds.delete(msg.key.id); // allow retry later
+      savedIds.delete(msg.key.id);
       if (error.message === 'Unsupported status type' || error.message === 'Empty status') return;
       if (/too large/i.test(error.message)) return;
       console.error('[savestatus] auto:', error.message);
@@ -393,29 +326,56 @@ async function autoSave(sock, msg) {
 }
 
 async function savestatusCommand(sock, chatId, message, senderId) {
-  const reply = (text) => sock.sendMessage(chatId, { text }, { quoted: message });
+  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const contextInfo = await getChannelContext(sock);
+  const reply = (text) => sock.sendMessage(chatId, { text, contextInfo }, { quoted: message });
 
   try {
     const isOwner = message.key.fromMe || (await isOwnerOrSudo(senderId, sock, chatId));
-    if (!isOwner) {
-      return reply('❌ This command can only be used by the owner!');
-    }
+    if (!isOwner) return reply('❌ This command can only be used by the owner!');
 
-    const text =
-      message.message?.conversation || message.message?.extendedTextMessage?.text || '';
+    await sock.sendMessage(chatId, { react: { text: '💾', key: message.key } }).catch(() => {});
+
+    const text = message.message?.conversation || message.message?.extendedTextMessage?.text || '';
     const args = text.trim().split(/\s+/).slice(1);
     const sub = (args[0] || '').toLowerCase();
 
-    if (['on', 'off', 'enable', 'disable'].includes(sub)) {
-      const enable = sub === 'on' || sub === 'enable';
-      if (enable === isEnabled()) {
-        return reply(`💾 Auto-save is already *${enable ? 'ON' : 'OFF'}*.`);
-      }
+    const dashboard = (on) =>
+`╔═══════════════════╗
+║ 💜 *${bot}* 💜
+║ 💾 *SAVE STATUS DASHBOARD*
+╚═══════════════════╝
+━━━━━━━━━━━━━━━━━━
+
+💠 *1. Auto Save Status:* ${on ? '✅ ON' : '❌ OFF'}
+
+📊 *Safe Mode:*
+▸ Max 20 saves / hour
+▸ 12s gap between saves
+▸ Large media >15MB skipped
+
+🔧 *Commands:*
+▸ \`.savestatus on\` Auto-save ON
+▸ \`.savestatus off\` Auto-save OFF
+▸ \`.savestatus 1\` Toggle
+▸ Reply to a status → \`.savestatus\`
+
+💡 Manual save is instant, auto-save is queued.
+🌐 https://kinghenz.vercel.app
+👑 *Powered by ${bot}*`;
+
+    // No args + no quoted status = dashboard
+    const ctx0 = contextOf(message);
+    if (!args[0] && !ctx0?.quotedMessage) return reply(dashboard(isEnabled()));
+
+    if (['on', 'off', 'enable', 'disable', '1'].includes(sub)) {
+      const enable = sub === '1' ? !isEnabled() : sub === 'on' || sub === 'enable';
+      if (enable === isEnabled() && sub !== '1') return reply(`💾 Auto-save is already *${enable ? '✅ ON' : '❌ OFF'}*.\n\n${dashboard(enable)}`);
       setEnabled(enable);
       return reply(
         enable
-          ? '💾 *Auto-save ON* (safe mode).\n• Max 20/hour\n• 12s gap between saves\n• Large media skipped\n\nEvery new status will be forwarded slowly to your chat.'
-          : '💾 *Auto-save OFF.*'
+          ? `💾 *Auto Save Status* is now *✅ ON* (safe mode).\n• Max 20/hour\n• 12s gap between saves\n• Large media skipped\n\n${dashboard(true)}`
+          : `💾 *Auto Save Status* is now *❌ OFF.*\n\n${dashboard(false)}`
       );
     }
 
@@ -424,7 +384,6 @@ async function savestatusCommand(sock, chatId, message, senderId) {
     const stanzaId = ctx?.stanzaId;
     let cached = findRecent(stanzaId);
 
-    // Prefetch ASAP so first-time status media keys load before we download
     const statusKey = {
       id: stanzaId || cached?.key?.id,
       participant: ctx?.participant || cached?.key?.participant,
@@ -433,16 +392,12 @@ async function savestatusCommand(sock, chatId, message, senderId) {
     if (statusKey.id) {
       await reply('⏳ Fetching status media…');
       await prefetchStatus(sock, statusKey, 2500);
-      // Re-check cache after view (upsert may have filled full message)
       cached = findRecent(stanzaId) || cached;
     }
 
-    // Prefer FULL cached status message over quoted stub (quoted is often incomplete first time)
     const content = hasMediaContent(cached?.message)
       ? cached.message
-      : hasMediaContent(quoted)
-        ? quoted
-        : null;
+      : hasMediaContent(quoted) ? quoted : null;
 
     if (content) {
       const dest = ownerJid(sock);
@@ -454,11 +409,8 @@ async function savestatusCommand(sock, chatId, message, senderId) {
         cached?.key?.participant,
       ]);
       try {
-        // Manual: await directly so errors aren't swallowed by the auto-save queue
-        await saveStatusContent(sock, dest, content, header.text, header.mentions, statusKey, {
-          manual: true,
-        });
-        if (chatId !== dest) await reply('✅ Status saved to your chat.');
+        await saveStatusContent(sock, dest, content, header.text, header.mentions, statusKey, { manual: true });
+        if (chatId !== dest) await reply('✅ Status saved to your DM.');
         else await reply('✅ Status saved.');
       } catch (error) {
         console.error('[savestatus]', error.message);
@@ -467,18 +419,7 @@ async function savestatusCommand(sock, chatId, message, senderId) {
       return;
     }
 
-    if (!args[0] || sub === 'status') {
-      const on = isEnabled();
-      return reply(
-        `💾 *Save status*\n\n` +
-          `Auto-save: *${on ? 'ON' : 'OFF'}*\n\n` +
-          `Reply to a status → \`.savestatus\`\n` +
-          `\`.savestatus on\` — slow auto-save (rate-limited)\n` +
-          `\`.savestatus off\` — stop\n\n` +
-          `_Tip: keep only one bot instance running to avoid WhatsApp conflicts._`
-      );
-    }
-
+    if (!args[0] || sub === 'status') return reply(dashboard(isEnabled()));
     return reply('Reply to a status, then send `.savestatus`.');
   } catch (err) {
     console.error('[savestatus]', err?.message || err);
