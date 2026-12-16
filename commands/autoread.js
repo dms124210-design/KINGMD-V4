@@ -1,198 +1,207 @@
 /**
- * Knight Bot - A WhatsApp Bot
- * Autoread Command - Automatically read all messages
+ * KINGHENZ V4 - Auto-Read & Presence - Denzel Tech
  */
-
 const fs = require('fs');
 const path = require('path');
 const isOwnerOrSudo = require('../lib/isOwner');
+const settings = require('../settings');
 
-// Path to store the configuration
-const configPath = path.join(__dirname, '..', 'data', 'autoread.json');
+const DATA = path.join(__dirname, '..', 'data');
+const FILES = {
+  autoRead: 'autoread.json',
+  autoType: 'autotyping.json',
+  autoRecord: 'autorecord.json',
+  alwaysOnline: 'alwaysonline.json',
+};
+const LABELS = {
+  autoRead: 'Auto Read (Blue ticks)',
+  autoType: 'Auto Type (Composing...)',
+  autoRecord: 'Auto Record (Recording...)',
+  alwaysOnline: 'Always Online (Available)',
+};
 
-// Initialize configuration file if it doesn't exist
-function initConfig() {
-    if (!fs.existsSync(configPath)) {
-        fs.writeFileSync(configPath, JSON.stringify({ enabled: false }, null, 2));
-    }
-    return JSON.parse(fs.readFileSync(configPath));
+function readSetting(key) {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(DATA, FILES[key]), 'utf8'));
+    return !!data.enabled;
+  } catch { return false; }
 }
 
-// Toggle autoread feature
+function saveSetting(key, enabled) {
+  fs.mkdirSync(DATA, { recursive: true });
+  fs.writeFileSync(path.join(DATA, FILES[key]), JSON.stringify({ enabled }, null, 2));
+
+  const allPath = path.join(DATA, 'botSettings.json');
+  let all = {};
+  try { all = JSON.parse(fs.readFileSync(allPath, 'utf8')); } catch {}
+  const syncKey = { autoRead: 'autoread', autoType: 'autotyping', autoRecord: 'autorecording', alwaysOnline: 'alwaysonline' }[key];
+  all[syncKey] = enabled;
+  fs.writeFileSync(allPath, JSON.stringify(all, null, 2));
+}
+
+function getAll() {
+  return {
+    autoRead: readSetting('autoRead'),
+    autoType: readSetting('autoType'),
+    autoRecord: readSetting('autoRecord'),
+    alwaysOnline: readSetting('alwaysOnline'),
+  };
+}
+
+async function getChannelContext(sock) {
+  try {
+    const fn = sock.newsletterMetadata || sock.newsletterFetchMetadata;
+    if (typeof fn === 'function') {
+      const meta = await fn.call(sock, 'invite', '0029Vb9AwScF6sn47ClubG1Z');
+      if (meta?.id) return {
+        forwardingScore: 999, isForwarded: true,
+        forwardedNewsletterMessageInfo: { newsletterJid: meta.id, newsletterName: 'KINGHENZ V4', serverMessageId: 1 },
+      };
+    }
+  } catch {}
+  return {};
+}
+
 async function autoreadCommand(sock, chatId, message) {
-    try {
-        const senderId = message.key.participant || message.key.remoteJid;
-        const isOwner = await isOwnerOrSudo(senderId, sock, chatId);
-        
-        if (!message.key.fromMe && !isOwner) {
-            await sock.sendMessage(chatId, {
-                text: '❌ This command is only available for the owner!',
-                contextInfo: {
-                    forwardingScore: 1,
-                    isForwarded: true,
-                    forwardedNewsletterMessageInfo: {
-                        newsletterJid: '120363161513685998@newsletter',
-                        newsletterName: 'KnightBot MD',
-                        serverMessageId: -1
-                    }
-                }
-            });
-            return;
-        }
+  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const contextInfo = await getChannelContext(sock);
+  const ON = '✅ ON', OFF = '❌ OFF';
 
-        // Get command arguments
-        const args = message.message?.conversation?.trim().split(' ').slice(1) || 
-                    message.message?.extendedTextMessage?.text?.trim().split(' ').slice(1) || 
-                    [];
-        
-        // Initialize or read config
-        const config = initConfig();
-        
-        // Toggle based on argument or toggle current state if no argument
-        if (args.length > 0) {
-            const action = args[0].toLowerCase();
-            if (action === 'on' || action === 'enable') {
-                config.enabled = true;
-            } else if (action === 'off' || action === 'disable') {
-                config.enabled = false;
-            } else {
-                await sock.sendMessage(chatId, {
-                    text: '❌ Invalid option! Use: .autoread on/off',
-                    contextInfo: {
-                        forwardingScore: 1,
-                        isForwarded: true,
-                        forwardedNewsletterMessageInfo: {
-                            newsletterJid: '120363161513685998@newsletter',
-                            newsletterName: 'KnightBot MD',
-                            serverMessageId: -1
-                        }
-                    }
-                });
-                return;
-            }
-        } else {
-            // Toggle current state
-            config.enabled = !config.enabled;
-        }
-        
-        // Save updated configuration
-        fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
-        
-        // Send confirmation message
-        await sock.sendMessage(chatId, {
-            text: `✅ Auto-read has been ${config.enabled ? 'enabled' : 'disabled'}!`,
-            contextInfo: {
-                forwardingScore: 1,
-                isForwarded: true,
-                forwardedNewsletterMessageInfo: {
-                    newsletterJid: '120363161513685998@newsletter',
-                    newsletterName: 'KnightBot MD',
-                    serverMessageId: -1
-                }
-            }
-        });
-        
-    } catch (error) {
-        console.error('Error in autoread command:', error);
-        await sock.sendMessage(chatId, {
-            text: '❌ Error processing command!',
-            contextInfo: {
-                forwardingScore: 1,
-                isForwarded: true,
-                forwardedNewsletterMessageInfo: {
-                    newsletterJid: '120363161513685998@newsletter',
-                    newsletterName: 'KnightBot MD',
-                    serverMessageId: -1
-                }
-            }
-        });
+  try {
+    const senderId = message.key.participant || message.key.remoteJid;
+    const isOwner = await isOwnerOrSudo(senderId, sock, chatId);
+    if (!message.key.fromMe && !isOwner) {
+      return sock.sendMessage(chatId, { text: '❌ Only Denzel Tech can use this!', contextInfo }, { quoted: message });
     }
+
+    await sock.sendMessage(chatId, { react: { text: '📖', key: message.key } }).catch(() => {});
+
+    const text = message.message?.conversation || message.message?.extendedTextMessage?.text || '';
+    const args = text.trim().split(/\s+/).slice(1);
+    const action = args[0]?.toLowerCase().trim();
+    const value = args[1]?.toLowerCase().trim();
+    const s = getAll();
+
+    const dashboard = () =>
+`╔═══════════════════╗
+║ 💜 *${bot}* 💜
+║ 📖 *AUTO-READ & PRESENCE*
+╚═══════════════════╝
+
+💠 *Auto Read (Blue ticks):* ${s.autoRead ? ON : OFF}
+💠 *Auto Type (Composing...):* ${s.autoType ? ON : OFF}
+💠 *Auto Record (Recording...):* ${s.autoRecord ? ON : OFF}
+💠 *Always Online (Available):* ${s.alwaysOnline ? ON : OFF}
+
+🔧 *Commands:*
+▸ \`.autoread read <on/off>\`
+▸ \`.autoread type <on/off>\`
+▸ \`.autoread record <on/off>\`
+▸ \`.autoread online <on/off>\`
+▸ \`.autoread <on/off>\` Auto Read direct
+
+🌐 https://kinghenz.vercel.app
+👑 *Powered by ${bot}*`;
+
+    if (!action) {
+      return sock.sendMessage(chatId, { text: dashboard(), contextInfo }, { quoted: message });
+    }
+
+    const map = { read: 'autoRead', type: 'autoType', record: 'autoRecord', online: 'alwaysOnline' };
+    let key = map[action] || null;
+    let nextVal;
+
+    if (action === 'on' || action === 'off') {
+      key = 'autoRead';
+      nextVal = action === 'on';
+    } else if (key) {
+      if (value === 'on') nextVal = true;
+      else if (value === 'off') nextVal = false;
+      else nextVal = !s[key];
+    } else {
+      return sock.sendMessage(chatId, {
+        text: '⚠️ Invalid option. Use *.autoread* to view commands.',
+        contextInfo,
+      }, { quoted: message });
+    }
+
+    saveSetting(key, nextVal);
+
+    if (key === 'alwaysOnline') {
+      await sock.sendPresenceUpdate(nextVal ? 'available' : 'unavailable').catch(() => {});
+    }
+
+    const fresh = getAll();
+    return sock.sendMessage(chatId, {
+      text:
+`${nextVal ? '✅' : '❌'} *${LABELS[key]}* is now *${nextVal ? 'ON' : 'OFF'}*.
+
+💠 Auto Read: ${fresh.autoRead ? ON : OFF}
+💠 Auto Type: ${fresh.autoType ? ON : OFF}
+💠 Auto Record: ${fresh.autoRecord ? ON : OFF}
+💠 Always Online: ${fresh.alwaysOnline ? ON : OFF}
+
+👑 *Powered by ${bot}*`,
+      contextInfo,
+    }, { quoted: message });
+
+  } catch (error) {
+    console.error('[autoread]', error);
+    return sock.sendMessage(chatId, {
+      text: `❌ Error: ${error.message}`,
+      contextInfo,
+    }, { quoted: message }).catch(() => {});
+  }
 }
 
-// Function to check if autoread is enabled
-function isAutoreadEnabled() {
-    try {
-        const config = initConfig();
-        return config.enabled;
-    } catch (error) {
-        console.error('Error checking autoread status:', error);
-        return false;
-    }
-}
+function isAutoreadEnabled() { return readSetting('autoRead'); }
+function isAutotypingEnabled() { return readSetting('autoType'); }
+function isAutorecordingEnabled() { return readSetting('autoRecord'); }
+function isAlwaysOnlineEnabled() { return readSetting('alwaysOnline'); }
 
-// Function to check if bot is mentioned in a message
 function isBotMentionedInMessage(message, botNumber) {
-    if (!message.message) return false;
-    
-    // Check for mentions in contextInfo (works for all message types)
-    const messageTypes = [
-        'extendedTextMessage', 'imageMessage', 'videoMessage', 'stickerMessage',
-        'documentMessage', 'audioMessage', 'contactMessage', 'locationMessage'
-    ];
-    
-    // Check for explicit mentions in mentionedJid array
-    for (const type of messageTypes) {
-        if (message.message[type]?.contextInfo?.mentionedJid) {
-            const mentionedJid = message.message[type].contextInfo.mentionedJid;
-            if (mentionedJid.some(jid => jid === botNumber)) {
-                return true;
-            }
-        }
-    }
-    
-    // Check for text mentions in various message types
-    const textContent = 
-        message.message.conversation || 
-        message.message.extendedTextMessage?.text ||
-        message.message.imageMessage?.caption ||
-        message.message.videoMessage?.caption || '';
-    
-    if (textContent) {
-        // Check for @mention format
-        const botUsername = botNumber.split('@')[0];
-        if (textContent.includes(`@${botUsername}`)) {
-            return true;
-        }
-        
-        // Check for bot name mentions (optional, can be customized)
-        const botNames = [global.botname?.toLowerCase(), 'bot', 'knight', 'knight bot'];
-        const words = textContent.toLowerCase().split(/\s+/);
-        if (botNames.some(name => words.includes(name))) {
-            return true;
-        }
-    }
-    
-    return false;
+  if (!message.message) return false;
+  const types = ['extendedTextMessage','imageMessage','videoMessage','stickerMessage','documentMessage','audioMessage','contactMessage','locationMessage'];
+  for (const type of types) {
+    const mentioned = message.message[type]?.contextInfo?.mentionedJid;
+    if (mentioned?.some(jid => jid === botNumber)) return true;
+  }
+  const textContent =
+    message.message.conversation ||
+    message.message.extendedTextMessage?.text ||
+    message.message.imageMessage?.caption ||
+    message.message.videoMessage?.caption || '';
+  if (textContent.includes(`@${botNumber.split('@')[0]}`)) return true;
+  const words = textContent.toLowerCase().split(/\s+/);
+  return ['kinghenz', 'henz'].some(name => words.includes(name));
 }
 
-// Function to handle autoread functionality
 async function handleAutoread(sock, message) {
-    if (isAutoreadEnabled()) {
-        // Get bot's ID
-        const botNumber = sock.user.id.split(':')[0] + '@s.whatsapp.net';
-        
-        // Check if bot is mentioned
-        const isBotMentioned = isBotMentionedInMessage(message, botNumber);
-        
-        // If bot is mentioned, read the message internally but don't mark as read in UI
-        if (isBotMentioned) {
-            
-            // We don't call sock.readMessages() here, so the message stays unread in the UI
-            return false; // Indicates message was not marked as read
-        } else {
-            // For regular messages, mark as read normally
-            const key = { remoteJid: message.key.remoteJid, id: message.key.id, participant: message.key.participant };
-            await sock.readMessages([key]);
-            //console.log('✅ Marked message as read from ' + (message.key.participant || message.key.remoteJid).split('@')[0]);
-            return true; // Indicates message was marked as read
-        }
-    }
-    return false; // Autoread is disabled
+  if (message.key.fromMe) return false;
+  const chatId = message.key.remoteJid;
+
+  if (isAutotypingEnabled()) await sock.sendPresenceUpdate('composing', chatId).catch(() => {});
+  if (isAutorecordingEnabled()) await sock.sendPresenceUpdate('recording', chatId).catch(() => {});
+  if (isAlwaysOnlineEnabled()) await sock.sendPresenceUpdate('available').catch(() => {});
+
+  if (!isAutoreadEnabled()) return false;
+  const botNumber = sock.user.id.split(':')[0] + '@s.whatsapp.net';
+  if (isBotMentionedInMessage(message, botNumber)) return false;
+
+  await sock.readMessages([{
+    remoteJid: chatId,
+    id: message.key.id,
+    participant: message.key.participant,
+  }]);
+  return true;
 }
 
 module.exports = {
-    autoreadCommand,
-    isAutoreadEnabled,
-    isBotMentionedInMessage,
-    handleAutoread
+  autoreadCommand,
+  isAutoreadEnabled,
+  isAutotypingEnabled,
+  isAutorecordingEnabled,
+  isAlwaysOnlineEnabled,
+  isBotMentionedInMessage,
+  handleAutoread,
 };

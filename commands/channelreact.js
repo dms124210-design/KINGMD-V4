@@ -1,190 +1,250 @@
-// KINGHENZ V4 - Newsletter auto-reactions and channel auto-follow.
-// Settings are stored locally in data/channelreact.json; no extra dependency is needed.
+// KINGHENZ V4 - Channel Auto React Dashboard - Denzel Tech
 'use strict';
-
 const fs = require('fs');
 const path = require('path');
+const settings = require('../settings');
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const CONFIG_FILE = path.join(DATA_DIR, 'channelreact.json');
 const DEFAULT_EMOJIS = ['🔥', '❤️', '😍', '👏', '💯', '🎉', '🌟', '🤩'];
-// Main channel (known newsletter JID)
+
+// BOTH your channels
+const CHANNEL_INVITES = [
+  '0029Vb9AwScF6sn47ClubG1Z', // main
+  '0029VbCwmFXDzgT4FzZm6d28', // backup
+];
 const DIRECT_NEWSLETTER_JID = '120207367533840780@newsletter';
-// Second channel (resolved from its invite link at runtime)
-const DEPLOY_CHANNEL_INVITE = '0029VbCwmFXDzgT4FzZm6d28';
-const registeredJids = new Set();
+
+const registeredJids = new Set([DIRECT_NEWSLETTER_JID]);
 const reactedMessages = new Set();
 const followedBySocket = new WeakMap();
 
 function readConfig() {
   try {
-    const value = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+    const v = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
     return {
-      enabled: value.enabled !== false,
-      emojis: Array.isArray(value.emojis) && value.emojis.length
-        ? value.emojis.slice(0, 8).filter(v => typeof v === 'string' && v.trim())
-        : [...DEFAULT_EMOJIS],
-      extraJids: Array.isArray(value.extraJids)
-        ? value.extraJids.filter(v => typeof v === 'string' && v.endsWith('@newsletter'))
-        : []
+      enabled: v.enabled !== false,
+      follow: v.follow !== false,
+      emojis: Array.isArray(v.emojis) && v.emojis.length ? v.emojis.slice(0, 8) : [...DEFAULT_EMOJIS],
+      extraJids: Array.isArray(v.extraJids) ? v.extraJids.filter(j => j.endsWith('@newsletter')) : [],
     };
-  } catch (_) {
-    return { enabled: true, emojis: [...DEFAULT_EMOJIS], extraJids: [] };
+  } catch {
+    return { enabled: true, follow: true, emojis: [...DEFAULT_EMOJIS], extraJids: [] };
   }
 }
-
 function saveConfig(patch) {
   const next = { ...readConfig(), ...patch };
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(next, null, 2));
+
+  const allPath = path.join(DATA_DIR, 'botSettings.json');
+  let all = {};
+  try { all = JSON.parse(fs.readFileSync(allPath, 'utf8')); } catch {}
+  all.channelreact = !!next.enabled;
+  fs.writeFileSync(allPath, JSON.stringify(all, null, 2));
   return next;
 }
-
-function normalizeJid(value) {
-  const jid = String(value || '').trim();
-  return jid.endsWith('@newsletter') ? jid : '';
-}
+const normalizeJid = (v) => String(v || '').trim().endsWith('@newsletter') ? String(v).trim() : '';
 
 const channelReactManager = {
   isEnabled: () => readConfig().enabled,
-  registerNewsletter(jid) { const value = normalizeJid(jid); if (value) registeredJids.add(value); },
+  registerNewsletter(jid) { const v = normalizeJid(jid); if (v) registeredJids.add(v); },
   unregisterNewsletter(jid) { registeredJids.delete(jid); },
-  list() { return [...registeredJids]; }
+  list() { return [...registeredJids]; },
 };
 
-function markReacted(id) {
-  reactedMessages.add(id);
-  if (reactedMessages.size > 500) {
-    const oldest = reactedMessages.values().next().value;
-    if (oldest) reactedMessages.delete(oldest);
-  }
+function getServerId(message) {
+  return String(
+    message.key?.server_id ||
+    message.key?.serverId ||
+    message.server_id ||
+    message.serverId ||
+    message.message?.newsletterAdminInviteMessage?.newsletterJid ||
+    message.key?.id ||
+    ''
+  );
 }
 
 async function handleChannelReact(sock, message) {
   try {
     const config = readConfig();
-    if (!config.enabled || !message?.key) return;
+    if (!config.enabled || !message?.key) return false;
+
     const jid = message.key.remoteJid;
-    const messageId = message.key.id;
-    if (!jid?.endsWith('@newsletter') || !messageId) return;
+    if (!jid?.endsWith('@newsletter')) return false;
+    if (message.key.fromMe) return false;
 
     const allowed = new Set([
+      DIRECT_NEWSLETTER_JID,
       ...registeredJids,
       ...config.extraJids,
-      ...(process.env.NEWSLETTER_JID ? [process.env.NEWSLETTER_JID] : [])
+      ...(process.env.NEWSLETTER_JID ? [process.env.NEWSLETTER_JID] : []),
     ]);
-    if (!allowed.has(jid)) return;
 
-    const uniqueId = `${jid}:${messageId}`;
-    if (reactedMessages.has(uniqueId)) return;
-    markReacted(uniqueId);
-
-    for (let i = 0; i < config.emojis.length; i++) {
-      await new Promise(resolve => setTimeout(resolve, i === 0 ? 600 : 350));
-      if (typeof sock.newsletterReactMessage === 'function') {
-        await sock.newsletterReactMessage(jid, messageId, config.emojis[i]);
-      } else {
-        await sock.sendMessage(jid, { react: { text: config.emojis[i], key: message.key } });
-      }
+    if (!allowed.has(jid)) {
+      console.log('[channelreact] Ignored channel not in list:', jid, 'allowed:', [...allowed]);
+      return false;
     }
+
+    const serverId = getServerId(message);
+    if (!serverId) return false;
+
+    const uniqueId = `${jid}:${serverId}`;
+    if (reactedMessages.has(uniqueId)) return false;
+    reactedMessages.add(uniqueId);
+    if (reactedMessages.size > 500) reactedMessages.delete(reactedMessages.values().next().value);
+
+    // ONE random emoji only, WhatsApp replaces reaction each time
+    const emoji = config.emojis[Math.floor(Math.random() * config.emojis.length)];
+    await new Promise(r => setTimeout(r, 800));
+
+    console.log('[channelreact] Reacting', emoji, 'to', jid, serverId);
+
+    if (typeof sock.newsletterReactMessage === 'function') {
+      await sock.newsletterReactMessage(jid, serverId, emoji);
+    } else {
+      await sock.sendMessage(jid, { react: { text: emoji, key: message.key } });
+    }
+    return true;
   } catch (error) {
-    console.error('[channelreact] Could not react to newsletter post:', error?.message || error);
+    console.error('[channelreact] React failed:', error?.message || error);
+    return false;
   }
 }
 
 async function discoverNewsletters(sock) {
   if (!sock) return [];
-  const targets = new Set();
-  const direct = normalizeJid(DIRECT_NEWSLETTER_JID);
-  if (direct) targets.add(direct);
+  const targets = new Set([DIRECT_NEWSLETTER_JID]);
+  const config = readConfig();
+  config.extraJids.forEach(j => targets.add(j));
 
-  try {
-    const metadataFn = typeof sock.newsletterMetadata === 'function'
-      ? sock.newsletterMetadata.bind(sock)
-      : typeof sock.newsletterFetchMetadata === 'function'
-        ? sock.newsletterFetchMetadata.bind(sock)
-        : null;
-    if (metadataFn) {
-      const metadata = await metadataFn('invite', DEPLOY_CHANNEL_INVITE);
-      const resolved = normalizeJid(metadata?.id);
-      if (resolved) targets.add(resolved);
+  const metadataFn = sock.newsletterMetadata?.bind(sock) || sock.newsletterFetchMetadata?.bind(sock);
+  if (metadataFn) {
+    for (const invite of CHANNEL_INVITES) {
+      try {
+        const meta = await metadataFn('invite', invite);
+        const resolved = normalizeJid(meta?.id);
+        console.log('[channelreact] Resolved', invite, '=>', resolved);
+        if (resolved) targets.add(resolved);
+      } catch (e) {
+        console.warn('[channelreact] Resolve failed', invite, e?.message || e);
+      }
     }
-  } catch (error) {
-    console.warn('[channelreact] Could not resolve the invite channel:', error?.message || error);
+  } else {
+    console.warn('[channelreact] No newsletterMetadata function in this Baileys version');
   }
 
-  const config = readConfig();
   for (const jid of targets) {
     channelReactManager.registerNewsletter(jid);
-    try {
-      if (typeof sock.newsletterFollow === 'function') {
+    if (config.follow && typeof sock.newsletterFollow === 'function') {
+      try {
         const followed = followedBySocket.get(sock) || new Set();
         if (!followed.has(jid)) {
           await sock.newsletterFollow(jid);
           followed.add(jid);
           followedBySocket.set(sock, followed);
+          console.log('[channelreact] Followed', jid);
         }
+      } catch (e) {
+        console.warn('[channelreact] Follow failed', jid, e?.message || e);
       }
-    } catch (error) {
-      console.warn(`[channelreact] Follow failed for ${jid}:`, error?.message || error);
     }
   }
 
-  const extraJids = [...new Set([...(config.extraJids || []), ...targets])];
-  if (extraJids.length !== config.extraJids.length) saveConfig({ extraJids });
+  const extraJids = [...new Set([...config.extraJids, ...targets])];
+  saveConfig({ extraJids });
   return [...targets];
-}
-
-function getBotName() {
-  return 'KINGHENZ V4';
 }
 
 async function execute(sock, message, args = [], prefix = '.', context = {}) {
   const chatId = message?.key?.remoteJid;
   if (!chatId) return;
-  const isOwner = Boolean(message.key.fromMe || context.isOwnerUser || context.isSudoUser);
+
+  // Support both handler styles
+  if (!args.length) {
+    const text = message.message?.conversation || message.message?.extendedTextMessage?.text || '';
+    args = text.trim().split(/\s+/).slice(1);
+  }
+
+  const isOwner = Boolean(message.key.fromMe || context.isOwnerUser || context.isSudoUser || context.isOwner);
   if (!isOwner) {
-    return sock.sendMessage(chatId, { text: '❌ Channel auto-react settings are owner-only.' }, { quoted: message });
+    return sock.sendMessage(chatId, { text: '❌ Channel auto-react is owner-only.' }, { quoted: message });
   }
 
-  const action = String(args[0] || 'status').toLowerCase();
+  await sock.sendMessage(chatId, { react: { text: '📢', key: message.key } }).catch(() => {});
+
+  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
   const config = readConfig();
-  const botName = getBotName();
-  const send = text => sock.sendMessage(chatId, { text: `╔═|〔 CHANNEL AUTO-REACT 〕\n║\n${text}\n║\n╚═|〔 ${botName} 〕` }, { quoted: message });
+  const channels = [...new Set([DIRECT_NEWSLETTER_JID, ...registeredJids, ...config.extraJids])];
+  const ON = '✅ ON', OFF = '❌ OFF';
 
-  if (action === 'status') {
-    const channels = [...new Set([...registeredJids, ...config.extraJids, ...(process.env.NEWSLETTER_JID ? [process.env.NEWSLETTER_JID] : [])])];
-    return send(`║ ▸ *State:* ${config.enabled ? '✅ ON' : '❌ OFF'}\n║ ▸ *Emojis:* ${config.emojis.join(' ')}\n║ ▸ *Channels watched:* ${channels.length}\n║\n║ *How to use:*\n║ ${prefix}cr on — enable reactions\n║ ${prefix}cr off — disable reactions\n║ ${prefix}cr emojis 🔥 ❤️ 👏 — set up to 8 emojis\n║ ${prefix}cr reset — restore defaults\n║ ${prefix}cr add 12345@newsletter — watch a channel\n║ ${prefix}cr remove 12345@newsletter — stop watching`);
+  const dashboard = (c) =>
+`╔═══════════════════╗
+║ 💜 *${bot}* 💜
+║ 📢 *CHANNEL AUTO-REACT*
+╚═══════════════════╝
+━━━━━━━━━━━━━━━━━━
+
+💠 *1. Auto React:* ${c.enabled ? ON : OFF}
+💠 *2. Auto Follow:* ${c.follow ? ON : OFF}
+💠 *Emojis:* ${c.emojis.join(' ')}
+💠 *Channels Watched:* ${channels.length}
+${channels.map(j => `◽ ${j}`).join('\n')}
+
+🔧 *Commands:*
+▸ \`${prefix}chreact on/off\`
+▸ \`${prefix}chreact follow on/off\`
+▸ \`${prefix}chreact emojis 🔥 ❤️ 👏\`
+▸ \`${prefix}chreact add 123@newsletter\`
+▸ \`${prefix}chreact remove 123@newsletter\`
+▸ \`${prefix}chreact discover\`
+▸ \`${prefix}chreact reset\`
+
+🌐 https://kinghenz.vercel.app
+👑 *Powered by ${bot}*`;
+
+  const action = String(args[0] || '').toLowerCase();
+  const value = String(args[1] || '').toLowerCase();
+  const send = (text) => sock.sendMessage(chatId, { text, }, { quoted: message });
+
+  if (!action || action === 'status') return send(dashboard(config));
+
+  if (action === 'on' || action === 'off' || action === '1') {
+    const enabled = action === '1' ? !config.enabled : action === 'on';
+    return send(`📢 *Channel Auto React* is now *${enabled ? ON : OFF}*\n\n${dashboard(saveConfig({ enabled }))}`);
   }
-  if (action === 'on' || action === 'off') {
-    saveConfig({ enabled: action === 'on' });
-    return send(`║ ▸ *State:* ${action === 'on' ? '✅ Enabled' : '❌ Disabled'}`);
+  if (action === 'follow' || action === '2') {
+    const follow = action === '2' ? !config.follow : value !== 'off';
+    const next = saveConfig({ follow });
+    if (follow) await discoverNewsletters(sock);
+    return send(`➕ *Channel Auto Follow* is now *${follow ? ON : OFF}*\n\n${dashboard(next)}`);
+  }
+  if (action === 'discover') {
+    const found = await discoverNewsletters(sock);
+    return send(`🔍 *Discovered ${found.length} channels*\n${found.join('\n')}\n\n${dashboard(readConfig())}`);
   }
   if (action === 'emojis' || action === 'emoji') {
     const emojis = args.slice(1).filter(Boolean).slice(0, 8);
-    if (!emojis.length) return send(`║ Usage: ${prefix}cr emojis 🔥 ❤️ 😍 👏\n║ Choose up to 8 emojis.`);
-    saveConfig({ emojis });
-    return send(`║ ▸ *Emojis saved:* ${emojis.join(' ')}`);
+    if (!emojis.length) return send(`⚠️ Usage: ${prefix}chreact emojis 🔥 ❤️ 😍 👏`);
+    return send(`✅ *Emojis saved:* ${emojis.join(' ')}\n\n${dashboard(saveConfig({ emojis }))}`);
   }
   if (action === 'reset') {
-    saveConfig({ enabled: true, emojis: [...DEFAULT_EMOJIS], extraJids: [] });
-    return send(`║ ▸ Defaults restored.\n║ ▸ *Emojis:* ${DEFAULT_EMOJIS.join(' ')}`);
+    registeredJids.clear(); registeredJids.add(DIRECT_NEWSLETTER_JID);
+    return send(`✅ Defaults restored.\n\n${dashboard(saveConfig({ enabled: true, follow: true, emojis: [...DEFAULT_EMOJIS], extraJids: [] }))}`);
   }
   if (action === 'add') {
     const jid = normalizeJid(args[1]);
-    if (!jid) return send(`║ JID must end with @newsletter.\n║ Usage: ${prefix}cr add 12345@newsletter`);
-    saveConfig({ extraJids: [...new Set([...config.extraJids, jid])] });
+    if (!jid) return send(`⚠️ JID must end with @newsletter`);
     channelReactManager.registerNewsletter(jid);
-    return send(`║ ▸ Added channel: ${jid}\n║ ▸ The bot must be able to access/follow this channel.`);
+    return send(`✅ Added: ${jid}\n\n${dashboard(saveConfig({ extraJids: [...new Set([...config.extraJids, jid])] }))}`);
   }
   if (action === 'remove' || action === 'rm') {
     const jid = normalizeJid(args[1]);
-    if (!jid) return send(`║ Usage: ${prefix}cr remove 12345@newsletter`);
-    saveConfig({ extraJids: config.extraJids.filter(value => value !== jid) });
+    if (!jid) return send(`⚠️ Usage: ${prefix}chreact remove 123@newsletter`);
     channelReactManager.unregisterNewsletter(jid);
-    return send(`║ ▸ Removed channel: ${jid}`);
+    return send(`✅ Removed: ${jid}\n\n${dashboard(saveConfig({ extraJids: config.extraJids.filter(v => v !== jid) }))}`);
   }
-  return send(`║ Unknown option. Use ${prefix}cr to see help.`);
+  return send(`⚠️ Unknown option.\n\n${dashboard(config)}`);
 }
 
 module.exports = {
@@ -196,5 +256,5 @@ module.exports = {
   handleChannelReact,
   discoverNewsletters,
   channelReactManager,
-  getConfig: readConfig
+  getConfig: readConfig,
 };

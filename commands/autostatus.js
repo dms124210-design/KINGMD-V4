@@ -1,261 +1,242 @@
+/**
+ * KINGHENZ V4 - Auto Status Dashboard - Denzel Tech
+ */
 const fs = require('fs');
 const path = require('path');
 const isOwnerOrSudo = require('../lib/isOwner');
+const settings = require('../settings');
 
-const channelInfo = {
-    contextInfo: {
-        forwardingScore: 1,
-        isForwarded: true,
-        forwardedNewsletterMessageInfo: {
-            newsletterJid: '120363161513685998@newsletter',
-            newsletterName: 'KING MD V4 MD',
-            serverMessageId: -1
-        }
+const DATA = path.join(__dirname, '..', 'data');
+const configPath = path.join(DATA, 'autoStatus.json');
+
+function readConfig() {
+  fs.mkdirSync(DATA, { recursive: true });
+  const defaults = {
+    enabled: false,
+    reactOn: false,
+    likeOn: false,
+    replyOn: false,
+    replyText: 'Nice status! ✨👑',
+    emojis: '💚,❤️,🔥,😍,👑',
+  };
+  if (!fs.existsSync(configPath)) {
+    fs.writeFileSync(configPath, JSON.stringify(defaults, null, 2));
+    return defaults;
+  }
+  try {
+    return { ...defaults, ...JSON.parse(fs.readFileSync(configPath, 'utf8')) };
+  } catch { return defaults; }
+}
+
+function saveConfig(config) {
+  fs.mkdirSync(DATA, { recursive: true });
+  fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
+  fs.writeFileSync(path.join(DATA, 'statusReact.json'), JSON.stringify({ enabled: !!config.reactOn }, null, 2));
+  fs.writeFileSync(path.join(DATA, 'statusLike.json'), JSON.stringify({ enabled: !!config.likeOn }, null, 2));
+
+  const allPath = path.join(DATA, 'botSettings.json');
+  let all = {};
+  try { all = JSON.parse(fs.readFileSync(allPath, 'utf8')); } catch {}
+  all.autostatus = !!config.enabled;
+  all.statusreact = !!config.reactOn;
+  all.statuslike = !!config.likeOn;
+  all.statusreply = !!config.replyOn;
+  fs.writeFileSync(allPath, JSON.stringify(all, null, 2));
+}
+
+async function getChannelContext(sock) {
+  try {
+    const fn = sock.newsletterMetadata || sock.newsletterFetchMetadata;
+    if (typeof fn === 'function') {
+      const meta = await fn.call(sock, 'invite', '0029Vb9AwScF6sn47ClubG1Z');
+      if (meta?.id) return {
+        forwardingScore: 999, isForwarded: true,
+        forwardedNewsletterMessageInfo: { newsletterJid: meta.id, newsletterName: 'KINGHENZ V4', serverMessageId: 1 },
+      };
     }
-};
-
-// Path to store auto status configuration
-const configPath = path.join(__dirname, '../data/autoStatus.json');
-
-// Initialize config file if it doesn't exist
-if (!fs.existsSync(configPath)) {
-    fs.writeFileSync(configPath, JSON.stringify({ 
-        enabled: false, 
-        reactOn: false 
-    }));
+  } catch {}
+  return {};
 }
 
 async function autoStatusCommand(sock, chatId, msg, args) {
-    try {
-        const senderId = msg.key.participant || msg.key.remoteJid;
-        const isOwner = await isOwnerOrSudo(senderId, sock, chatId);
-        
-        if (!msg.key.fromMe && !isOwner) {
-            await sock.sendMessage(chatId, { 
-                text: '❌ This command can only be used by the owner!',
-                ...channelInfo
-            });
-            return;
-        }
+  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const contextInfo = await getChannelContext(sock);
+  const ON = '✅ ON', OFF = '❌ OFF';
 
-        // Read current config
-        let config = JSON.parse(fs.readFileSync(configPath));
-
-        // If no arguments, show current status
-        if (!args || args.length === 0) {
-            const status = config.enabled ? 'enabled' : 'disabled';
-            const reactStatus = config.reactOn ? 'enabled' : 'disabled';
-            await sock.sendMessage(chatId, { 
-                text: `🔄 *Auto Status Settings*\n\n📱 *Auto Status View:* ${status}\n💫 *Status Reactions:* ${reactStatus}\n\n*Commands:*\n.autostatus on - Enable auto status view\n.autostatus off - Disable auto status view\n.autostatus react on - Enable status reactions\n.autostatus react off - Disable status reactions`,
-                ...channelInfo
-            });
-            return;
-        }
-
-        // Handle on/off commands
-        const command = args[0].toLowerCase();
-        
-        if (command === 'on') {
-            config.enabled = true;
-            fs.writeFileSync(configPath, JSON.stringify(config));
-            await sock.sendMessage(chatId, { 
-                text: '✅ Auto status view has been enabled!\nBot will now automatically view all contact statuses.',
-                ...channelInfo
-            });
-        } else if (command === 'off') {
-            config.enabled = false;
-            fs.writeFileSync(configPath, JSON.stringify(config));
-            await sock.sendMessage(chatId, { 
-                text: '❌ Auto status view has been disabled!\nBot will no longer automatically view statuses.',
-                ...channelInfo
-            });
-        } else if (command === 'react') {
-            // Handle react subcommand
-            if (!args[1]) {
-                await sock.sendMessage(chatId, { 
-                    text: '❌ Please specify on/off for reactions!\nUse: .autostatus react on/off',
-                    ...channelInfo
-                });
-                return;
-            }
-            
-            const reactCommand = args[1].toLowerCase();
-            if (reactCommand === 'on') {
-                config.reactOn = true;
-                fs.writeFileSync(configPath, JSON.stringify(config));
-                await sock.sendMessage(chatId, { 
-                    text: '💫 Status reactions have been enabled!\nBot will now react to status updates.',
-                    ...channelInfo
-                });
-            } else if (reactCommand === 'off') {
-                config.reactOn = false;
-                fs.writeFileSync(configPath, JSON.stringify(config));
-                await sock.sendMessage(chatId, { 
-                    text: '❌ Status reactions have been disabled!\nBot will no longer react to status updates.',
-                    ...channelInfo
-                });
-            } else {
-                await sock.sendMessage(chatId, { 
-                    text: '❌ Invalid reaction command! Use: .autostatus react on/off',
-                    ...channelInfo
-                });
-            }
-        } else {
-            await sock.sendMessage(chatId, { 
-                text: '❌ Invalid command! Use:\n.autostatus on/off - Enable/disable auto status view\n.autostatus react on/off - Enable/disable status reactions',
-                ...channelInfo
-            });
-        }
-
-    } catch (error) {
-        console.error('Error in autostatus command:', error);
-        await sock.sendMessage(chatId, { 
-            text: '❌ Error occurred while managing auto status!\n' + error.message,
-            ...channelInfo
-        });
+  try {
+    const senderId = msg.key.participant || msg.key.remoteJid;
+    const isOwner = await isOwnerOrSudo(senderId, sock, chatId);
+    if (!msg.key.fromMe && !isOwner) {
+      return sock.sendMessage(chatId, { text: '❌ Only Denzel Tech can use this!', contextInfo }, { quoted: msg });
     }
+
+    await sock.sendMessage(chatId, { react: { text: '👁️', key: msg.key } }).catch(() => {});
+
+    if (!args || !args.length) {
+      const text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || '';
+      args = text.trim().split(/\s+/).slice(1);
+    }
+
+    const config = readConfig();
+
+    const dashboard = (c) =>
+`╔═══════════════════╗
+║ 💜 *${bot}* 💜
+║ 👁️ *AUTO-STATUS DASHBOARD*
+╚═══════════════════╝
+
+1. *Auto View* — ${c.enabled ? ON : OFF}
+2. *Auto Like/React* — ${(c.reactOn || c.likeOn) ? ON : OFF}
+3. *Auto Reply* — ${c.replyOn ? ON : OFF}
+
+📊 *Configurations:*
+◽ *Reply Text:* ${c.replyText}
+◽ *Emojis:* ${c.emojis}
+
+💡 *Usage:* \`.autostatus <number>\` to toggle
+💡 *Set Reply:* \`.autostatus setreply <text>\`
+💡 *Set Emojis:* \`.autostatus setemojis 💚,❤️,🔥\`
+💡 *Subcommands:*
+▸ \`.autostatus view on/off\`
+▸ \`.autostatus react on/off\`
+▸ \`.autostatus reply on/off\`
+
+🌐 https://kinghenz.vercel.app
+👑 *Powered by ${bot}*`;
+
+    if (!args.length) {
+      return sock.sendMessage(chatId, { text: dashboard(config), contextInfo }, { quoted: msg });
+    }
+
+    const action = args[0].toLowerCase();
+
+    if (action === 'setreply') {
+      const text = args.slice(1).join(' ');
+      if (!text) return sock.sendMessage(chatId, { text: '⚠️ Provide reply text.\nExample: .autostatus setreply Nice status 🔥', contextInfo }, { quoted: msg });
+      config.replyText = text;
+      saveConfig(config);
+      return sock.sendMessage(chatId, { text: `✅ *Auto-Reply Text Updated*\n\nNew: ${text}\n\n${dashboard(config)}`, contextInfo }, { quoted: msg });
+    }
+
+    if (action === 'setemojis') {
+      const emojis = args.slice(1).join('');
+      if (!emojis) return sock.sendMessage(chatId, { text: '⚠️ Provide emojis.\nExample: .autostatus setemojis 💚,❤️,🔥,👑', contextInfo }, { quoted: msg });
+      config.emojis = emojis;
+      saveConfig(config);
+      return sock.sendMessage(chatId, { text: `✅ *Auto-Like Emojis Updated*\n\nNew list: ${emojis}\n\n${dashboard(config)}`, contextInfo }, { quoted: msg });
+    }
+
+    const stateFrom = (current) =>
+      args[1]?.toLowerCase() === 'on' ? true :
+      args[1]?.toLowerCase() === 'off' ? false : !current;
+
+    let label = null;
+
+    if (action === 'on' || action === 'off' || action === 'view') {
+      config.enabled = action === 'view' ? stateFrom(config.enabled) : action === 'on';
+      label = 'Auto View';
+    } else if (action === 'react' || action === 'like') {
+      const state = stateFrom(config.reactOn || config.likeOn);
+      config.reactOn = state;
+      config.likeOn = state;
+      label = 'Auto Like/React';
+    } else if (action === 'reply') {
+      config.replyOn = stateFrom(config.replyOn);
+      label = 'Auto Reply';
+    } else {
+      const choice = parseInt(action, 10);
+      if (choice === 1) { config.enabled = !config.enabled; label = 'Auto View'; }
+      else if (choice === 2) {
+        const state = !(config.reactOn || config.likeOn);
+        config.reactOn = state; config.likeOn = state; label = 'Auto Like/React';
+      }
+      else if (choice === 3) { config.replyOn = !config.replyOn; label = 'Auto Reply'; }
+      else {
+        return sock.sendMessage(chatId, {
+          text: '⚠️ Invalid. Use 1-3, view/react/reply, setreply, or setemojis.',
+          contextInfo,
+        }, { quoted: msg });
+      }
+    }
+
+    saveConfig(config);
+    const isOn = label === 'Auto View' ? config.enabled :
+                 label === 'Auto Reply' ? config.replyOn :
+                 (config.reactOn || config.likeOn);
+
+    return sock.sendMessage(chatId, {
+      text: `${isOn ? '✅' : '❌'} *${label}* is now *${isOn ? 'ON' : 'OFF'}*\n\n${dashboard(config)}`,
+      contextInfo,
+    }, { quoted: msg });
+
+  } catch (error) {
+    console.error('[autostatus]', error);
+    return sock.sendMessage(chatId, { text: `❌ Error: ${error.message}`, contextInfo }, { quoted: msg }).catch(() => {});
+  }
 }
 
-// Function to check if auto status is enabled
-function isAutoStatusEnabled() {
-    try {
-        const config = JSON.parse(fs.readFileSync(configPath));
-        return config.enabled;
-    } catch (error) {
-        console.error('Error checking auto status config:', error);
-        return false;
-    }
-}
+function isAutoStatusEnabled() { return !!readConfig().enabled; }
+function isStatusReactionEnabled() { const c = readConfig(); return !!(c.reactOn || c.likeOn); }
+function isStatusLikeEnabled() { return isStatusReactionEnabled(); }
+function isStatusReplyEnabled() { return !!readConfig().replyOn; }
 
-// Function to check if status reactions are enabled
-function isStatusReactionEnabled() {
-    try {
-        const config = JSON.parse(fs.readFileSync(configPath));
-        return config.reactOn;
-    } catch (error) {
-        console.error('Error checking status reaction config:', error);
-        return false;
-    }
-}
-
-// Function to react to status using proper method
 async function reactToStatus(sock, statusKey) {
-    try {
-        if (!isStatusReactionEnabled()) {
-            return;
-        }
+  if (!isStatusReactionEnabled()) return;
+  const list = readConfig().emojis.split(',').map(e => e.trim()).filter(Boolean);
+  const text = list[Math.floor(Math.random() * list.length)] || '💚';
 
-        // Use the proper relayMessage method for status reactions
-        await sock.relayMessage(
-            'status@broadcast',
-            {
-                reactionMessage: {
-                    key: {
-                        remoteJid: 'status@broadcast',
-                        id: statusKey.id,
-                        participant: statusKey.participant || statusKey.remoteJid,
-                        fromMe: false
-                    },
-                    text: '💚'
-                }
-            },
-            {
-                messageId: statusKey.id,
-                statusJidList: [statusKey.remoteJid, statusKey.participant || statusKey.remoteJid]
-            }
-        );
-        
-        // Removed success log - only keep errors
-    } catch (error) {
-        console.error('❌ Error reacting to status:', error.message);
-    }
+  await sock.relayMessage(
+    'status@broadcast',
+    { reactionMessage: { key: { remoteJid: 'status@broadcast', id: statusKey.id, participant: statusKey.participant || statusKey.remoteJid, fromMe: false }, text } },
+    { messageId: statusKey.id, statusJidList: [statusKey.participant || statusKey.remoteJid] }
+  );
 }
 
-// Function to handle status updates
 async function handleStatusUpdate(sock, status) {
-    try {
-        if (!isAutoStatusEnabled()) {
-            return;
-        }
+  try {
+    const config = readConfig();
+    if (!config.enabled && !config.replyOn) return;
 
-        // Add delay to prevent rate limiting
-        await new Promise(resolve => setTimeout(resolve, 1000));
-
-        // Handle status from messages.upsert
-        if (status.messages && status.messages.length > 0) {
-            const msg = status.messages[0];
-            if (msg.key && msg.key.remoteJid === 'status@broadcast') {
-                try {
-                    await sock.readMessages([msg.key]);
-                    const sender = msg.key.participant || msg.key.remoteJid;
-                    
-                    // React to status if enabled
-                    await reactToStatus(sock, msg.key);
-                    
-                    // Removed success log - only keep errors
-                } catch (err) {
-                    if (err.message?.includes('rate-overlimit')) {
-                        console.log('⚠️ Rate limit hit, waiting before retrying...');
-                        await new Promise(resolve => setTimeout(resolve, 2000));
-                        await sock.readMessages([msg.key]);
-                    } else {
-                        throw err;
-                    }
-                }
-                return;
-            }
-        }
-
-        // Handle direct status updates
-        if (status.key && status.key.remoteJid === 'status@broadcast') {
-            try {
-                await sock.readMessages([status.key]);
-                const sender = status.key.participant || status.key.remoteJid;
-                
-                // React to status if enabled
-                await reactToStatus(sock, status.key);
-                
-                // Removed success log - only keep errors
-            } catch (err) {
-                if (err.message?.includes('rate-overlimit')) {
-                    console.log('⚠️ Rate limit hit, waiting before retrying...');
-                    await new Promise(resolve => setTimeout(resolve, 2000));
-                    await sock.readMessages([status.key]);
-                } else {
-                    throw err;
-                }
-            }
-            return;
-        }
-
-        // Handle status in reactions
-        if (status.reaction && status.reaction.key.remoteJid === 'status@broadcast') {
-            try {
-                await sock.readMessages([status.reaction.key]);
-                const sender = status.reaction.key.participant || status.reaction.key.remoteJid;
-                
-                // React to status if enabled
-                await reactToStatus(sock, status.reaction.key);
-                
-                // Removed success log - only keep errors
-            } catch (err) {
-                if (err.message?.includes('rate-overlimit')) {
-                    console.log('⚠️ Rate limit hit, waiting before retrying...');
-                    await new Promise(resolve => setTimeout(resolve, 2000));
-                    await sock.readMessages([status.reaction.key]);
-                } else {
-                    throw err;
-                }
-            }
-            return;
-        }
-
-    } catch (error) {
-        console.error('❌ Error in auto status view:', error.message);
+    const items = [];
+    if (status.messages?.length) {
+      for (const m of status.messages) if (m.key?.remoteJid === 'status@broadcast') items.push(m);
     }
+    if (status.key?.remoteJid === 'status@broadcast') items.push(status);
+    if (status.reaction?.key?.remoteJid === 'status@broadcast') items.push({ key: status.reaction.key });
+
+    for (const item of items) {
+      const key = item.key;
+      const participant = key.participant || key.remoteJid;
+      if (!participant || participant === 'status@broadcast') continue;
+      if (participant === sock.user.id.split(':')[0] + '@s.whatsapp.net') continue;
+
+      await new Promise(r => setTimeout(r, 1000));
+
+      if (config.enabled) {
+        await sock.readMessages([key]).catch(async (err) => {
+          if (err.message?.includes('rate-overlimit')) {
+            await new Promise(r => setTimeout(r, 2000));
+            await sock.readMessages([key]).catch(() => {});
+          }
+        });
+        await reactToStatus(sock, key).catch(e => console.error('[status react]', e.message));
+      }
+
+      if (config.replyOn && item.message) {
+        await sock.sendMessage(participant, { text: config.replyText }, { quoted: item }).catch(() => {});
+      }
+    }
+  } catch (error) {
+    console.error('[autostatus handle]', error.message);
+  }
 }
 
 module.exports = {
-    autoStatusCommand,
-    handleStatusUpdate
-}; 
+  autoStatusCommand,
+  handleStatusUpdate,
+  isAutoStatusEnabled,
+  isStatusReactionEnabled,
+  isStatusLikeEnabled,
+  isStatusReplyEnabled,
+  reactToStatus,
+};
