@@ -1,5 +1,5 @@
 /**
- * KINGHENZ V4 - Auto-Read & Presence - Denzel Tech
+ * SONIC PRO V4 - Auto-Read & Presence - Denzel Tech
  */
 const fs = require('fs');
 const path = require('path');
@@ -55,7 +55,7 @@ async function getChannelContext(sock) {
       const meta = await fn.call(sock, 'invite', '0029Vb9AwScF6sn47ClubG1Z');
       if (meta?.id) return {
         forwardingScore: 999, isForwarded: true,
-        forwardedNewsletterMessageInfo: { newsletterJid: meta.id, newsletterName: 'KINGHENZ V4', serverMessageId: 1 },
+        forwardedNewsletterMessageInfo: { newsletterJid: meta.id, newsletterName: 'SONIC PRO V4', serverMessageId: 1 },
       };
     }
   } catch {}
@@ -63,7 +63,7 @@ async function getChannelContext(sock) {
 }
 
 async function autoreadCommand(sock, chatId, message) {
-  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const bot = (settings.botName || 'SONIC PRO V4').toUpperCase();
   const contextInfo = await getChannelContext(sock);
   const ON = '✅ ON', OFF = '❌ OFF';
 
@@ -100,7 +100,7 @@ async function autoreadCommand(sock, chatId, message) {
 ▸ \`.autoread online <on/off>\`
 ▸ \`.autoread <on/off>\` Auto Read direct
 
-🌐 https://kinghenz.vercel.app
+🌐 https://sonicpro-com.vercel.app
 👑 *Powered by ${bot}*`;
 
     if (!action) {
@@ -173,7 +173,7 @@ function isBotMentionedInMessage(message, botNumber) {
     message.message.videoMessage?.caption || '';
   if (textContent.includes(`@${botNumber.split('@')[0]}`)) return true;
   const words = textContent.toLowerCase().split(/\s+/);
-  return ['kinghenz', 'henz'].some(name => words.includes(name));
+  return ['SONIC PRO', 'henz'].some(name => words.includes(name));
 }
 
 async function handleAutoread(sock, message) {

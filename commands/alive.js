@@ -10,7 +10,7 @@ async function aliveCommand(sock, chatId, message) {
         const upStr = `${Math.floor(up/3600)}h ${Math.floor((up%3600)/60)}m`;
 
         const msg = `╔════════◇◆◇═══════╗
-├ *❄️🌹K̷I̷N̷G̷H̷E̷N̷Z̷🌹❄️*
+├ *❄️🌹SONIC PRO̷🌹❄️*
 ├▢👑 Owner: *Denzel Tech*
 ├▢🕐 Time: *${time} EAT*
 ├▢⏱️ Uptime: *${upStr}*
@@ -34,7 +34,7 @@ async function aliveCommand(sock, chatId, message) {
             isForwarded: true,
             forwardedNewsletterMessageInfo: {
                 newsletterJid: channelJid || '120363161513685998@newsletter',
-                newsletterName: 'KINGHENZ BOT UPDATE',
+                newsletterName: 'SONIC PRO UPDATE',
                 serverMessageId: 1
             }
         };
