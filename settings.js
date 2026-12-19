@@ -2,16 +2,16 @@
 const { getVersion } = require('./lib/version');
 
 const settings = {
-  packname: 'KINGHENZ V4',
+  packname: 'SONIC PRO V4',
   author: 'Denzel Tech',
-  botName: "KINGHENZ V4",
+  botName: "SONIC PRO V4",
   botOwner: 'Denzel Tech', // Bot creator display name
   ownerNumber: '254726476468', //Set your number here without + symbol, just add country code & number without any space
   giphyApiKey: process.env.GIPHY_API_KEY || 'qnl7ssQChTdPjsKta2Ax2LMaGXz303tq',
   commandMode: "public,private",
   maxStoreMessages: 20, 
   storeWriteInterval: 10000,
-  description: "KINGHENZ V4 WhatsApp automation bot.",
+  description: "SONIC PRO V4 WhatsApp automation bot.",
   version: getVersion(),
   updateZipUrl: process.env.UPDATE_ZIP_URL || '',
   // Media API (song, video, cards, etc.)

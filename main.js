@@ -96,7 +96,7 @@ const unbanCommand = require('./commands/unban');
 const emojimixCommand = require('./commands/emojimix');
 const { handlePromotionEvent } = require('./commands/promote');
 const { handleDemotionEvent } = require('./commands/demote');
-const viewOnceCommand = require('./commands/vv');
+const viewOnceCommand = require('./commands/viewonce');
 const vv2Command = require('./commands/vv2');
 const passwordCommand = require('./commands/password');
 const premiumCommand = require('./commands/premium/checker');
@@ -162,19 +162,18 @@ const channelReact = require('./commands/channelreact');
 global.packname = settings.packname;
 global.author = settings.author;
 global.channelLink = 'https://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z';
-global.channelLink2 = 'https://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z';
+global.channelLink2 = 'https://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28';
+global.channelLink3 = 'https://whatsapp.com/channel/0029VbDqEe36LwHmzuMnnt13';
 global.ytch = 'Denzel Tech';
 
-async function autoFollowChannels(sock) {
-  try { return await channelReact.discoverNewsletters(sock); }
-  catch (error) { console.warn('[KINGHENZ V4] Channel auto-follow failed:', error?.message || error); return []; }
-}
+// Auto-follow is in index.js every 5 minutes. NOT here.
+async function autoFollowChannels(sock) { return []; }
 
 const channelInfo = {};
 
 async function handleMessages(sock, messageUpdate, printLog) {
     try {
-        autoFollowChannels(sock).catch(()=>{});
+        // autoFollowChannels REMOVED here - this was causing sometimes follow, sometimes not
         const { messages, type } = messageUpdate;
         const message = messages[0];
         if (!message?.message) return;
@@ -196,16 +195,14 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const senderIsOwnerOrSudo = await isOwnerOrSudo(senderId, sock, chatId);
         if (message.message?.buttonsResponseMessage) {
             const buttonId = message.message.buttonsResponseMessage.selectedButtonId;
-            const chatId2 = message.key.remoteJid;
             if (buttonId === 'channel') {
-                await sock.sendMessage(chatId2, { text: '📢 *Join our Channel:*\nhttps://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z' }, { quoted: message });
+                await sock.sendMessage(chatId, { text: '📢 *Join our Channels:*\n' + global.channelLink + '\n' + global.channelLink2 + '\n' + global.channelLink3 }, { quoted: message });
                 return;
             } else if (buttonId === 'owner') {
-                const ownerCommand = require('./commands/owner');
-                await ownerCommand(sock, chatId2);
+                await ownerCommand(sock, chatId);
                 return;
             } else if (buttonId === 'support') {
-                await sock.sendMessage(chatId2, { text: `🔗 *Support*\n\nhttps://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z` }, { quoted: message });
+                await sock.sendMessage(chatId, { text: `🔗 *Support*\n\n${global.channelLink}` }, { quoted: message });
                 return;
             }
         }
@@ -278,7 +275,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 const handlers = { setbotpp: setbotppCommand, autoreply: autoreplyCommand, groupprivate: groupprivateCommand, away: awayCommand, schedule: scheduleCommand, filter: filterCommand, persona: personaCommand, ghost: ghostCommand, pollvote: pollvoteCommand };
                 const premiumStatus = await premiumCommand.checkPremium(sock, senderId);
                 if (!premiumStatus.premium) {
-                    await sock.sendMessage(chatId, { text: '👑 This command is available to KINGHENZ V4 Premium subscribers only. Use .premium to check your subscription.' }, { quoted: message });
+                    await sock.sendMessage(chatId, { text: '👑 This command is available to SONIC PRO V4 Premium subscribers only. Use .premium to check your subscription.' }, { quoted: message });
                     commandExecuted = true;
                     break;
                 }
@@ -305,7 +302,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 const prefix = settings.prefix || '.';
                 const premiumStatus = await premiumCommand.checkPremium(sock, senderId);
                 if (!premiumStatus.premium) {
-                    await sock.sendMessage(chatId, { text: '👑 .chreact is available to KINGHENZ V4 Premium subscribers only. Use .premium to check your subscription.' }, { quoted: message });
+                    await sock.sendMessage(chatId, { text: '👑 .chreact is available to SONIC PRO V4 Premium subscribers only. Use .premium to check your subscription.' }, { quoted: message });
                     commandExecuted = true;
                     break;
                 }
@@ -455,7 +452,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 await channelCommand(sock, chatId, message);
                 commandExecuted = true;
                 break;
-            case userMessage === '.view': await sock.sendMessage(chatId, { text: '📢 *KINGHENZ V4 Channels 👑*\n\n1️⃣ Channel 1:\nhttps://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z\n\n2️⃣ Channel 2:\nhttps://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28', ...channelInfo }, { quoted: message }); break;
+            case userMessage === '.view': await sock.sendMessage(chatId, { text: '📢 *SONIC PRO V4 Channels 👑*\n\n1️⃣ Channel 1:\nhttps://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z\n\n2️⃣ Channel 2:\nhttps://whatsapp.com/channel/0029VbCwmFXDzgT4FzZm6d28', ...channelInfo }, { quoted: message }); break;
             default: if (isGroup) { if (userMessage) { await handleChatbotResponse(sock, chatId, message, userMessage, senderId); } await handleTagDetection(sock, chatId, message, senderId); await handleMentionDetection(sock, chatId, message); } commandExecuted = false; break;
         }
 
