@@ -10,7 +10,7 @@ const TWITTER_PATTERNS = [
 ];
 
 function caption(quality) {
-  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const bot = (settings.botName || 'SONIC PRO V4').toUpperCase();
   let text = `*DOWNLOADED BY ${bot}*`;
   if (quality) text += `\n\n📹 Quality: ${quality}`;
   return text;

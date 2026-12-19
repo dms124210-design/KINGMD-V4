@@ -155,7 +155,7 @@ async function videoCommand(sock, chatId, message) {
         video,
         mimetype: 'video/mp4',
         fileName,
-        caption: `🎬 *${title}*\n🎤 *Artist:* ${artistName}\n👀 *Views:* ${views}\n⏱️ *Duration:* ${duration}\n\n> Powered by KINGHENZ V4`,
+        caption: `🎬 *${title}*\n🎤 *Artist:* ${artistName}\n👀 *Views:* ${views}\n⏱️ *Duration:* ${duration}\n\n> Powered by SONIC PRO V4`,
       },
       { quoted: message }
     );

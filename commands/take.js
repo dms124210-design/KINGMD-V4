@@ -14,7 +14,7 @@ async function takeCommand(sock, chatId, message, args) {
         }
 
         // Get the packname from args or use default
-        const packname = args.join(' ') || 'KINGHENZ V4';
+        const packname = args.join(' ') || 'SONIC PRO V4';
 
         try {
             // Download the sticker

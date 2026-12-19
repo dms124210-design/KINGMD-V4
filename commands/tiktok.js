@@ -1,4 +1,4 @@
-// tiktok.js - KINGHENZ - Photo + Sound + Video - FAST + Reply 1 = Audio - Denzel Tech
+// tiktok.js - SONIC PRO - Photo + Sound + Video - FAST + Reply 1 = Audio - Denzel Tech
 const axios = require('axios');
 
 const processedMessages = new Set();
@@ -28,7 +28,7 @@ function captionFor(dl) {
   const shares = formatViews(dl.shares);
   const duration = dl.duration ? `${dl.duration}s` : "—";
   return `╔═══════════════════╗
-║ 💜 *KINGHENZ* 💜
+║ 💜 *SONIC PRO* 💜
 ║ ⚡ *TIKTOK DOWNLOAD*
 ╚═══════════════════╝
 
@@ -44,7 +44,7 @@ function captionFor(dl) {
 ╚══════════════════╝
 
 Reply *1* to get AUDIO 🎵
-Powered by KINGHENZ`;
+Powered by SONIC PRO`;
 }
 
 async function tikwmFast(url) {
@@ -132,8 +132,8 @@ async function tiktokCommand(sock, chatId, message) {
       await sock.sendMessage(chatId, {
         audio: audioBuf,
         mimetype: 'audio/mpeg',
-        fileName: `${last.title || 'KINGHENZ'}.mp3`,
-        caption: `🎵 ${last.title}\nArtist: ${last.author}\nViews: ${formatViews(last.views)}\n\nPowered by KINGHENZ`
+        fileName: `${last.title || 'SONIC PRO'}.mp3`,
+        caption: `🎵 ${last.title}\nArtist: ${last.author}\nViews: ${formatViews(last.views)}\n\nPowered by SONIC PRO`
       }, { quoted: message });
       return;
     }
@@ -170,7 +170,7 @@ async function tiktokCommand(sock, chatId, message) {
     } catch {}
     const channelContext = channelJid ? {
       forwardingScore: 999, isForwarded: true,
-      forwardedNewsletterMessageInfo: { newsletterJid: channelJid, newsletterName: "KINGHENZ", serverMessageId: 1 }
+      forwardedNewsletterMessageInfo: { newsletterJid: channelJid, newsletterName: "SONIC PRO", serverMessageId: 1 }
     } : {};
 
     // PHOTO + SOUND MODE - even a photo with sound!
@@ -180,7 +180,7 @@ async function tiktokCommand(sock, chatId, message) {
         const imgBuf = await getBuffer(dl.images[i]);
         await sock.sendMessage(chatId, {
           image: imgBuf,
-          caption: i === 0 ? captionFor(dl) : `🖼️ Photo ${i+1}/${dl.images.length} - KINGHENZ`,
+          caption: i === 0 ? captionFor(dl) : `🖼️ Photo ${i+1}/${dl.images.length} - SONIC PRO`,
           contextInfo: channelContext
         }, { quoted: message });
       }
@@ -190,8 +190,8 @@ async function tiktokCommand(sock, chatId, message) {
         await sock.sendMessage(chatId, {
           audio: audBuf,
           mimetype: 'audio/mpeg',
-          fileName: `${dl.title || 'KINGHENZ-Photo-Sound'}.mp3`,
-          caption: `🎵 Sound for this photo post\n${dl.title}\nArtist: ${dl.author}\nPowered by KINGHENZ`,
+          fileName: `${dl.title || 'SONIC PRO-Photo-Sound'}.mp3`,
+          caption: `🎵 Sound for this photo post\n${dl.title}\nArtist: ${dl.author}\nPowered by SONIC PRO`,
           contextInfo: channelContext
         }, { quoted: message });
       } else {

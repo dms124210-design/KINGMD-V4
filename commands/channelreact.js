@@ -1,4 +1,4 @@
-// KINGHENZ V4 - Channel Auto React Dashboard - Denzel Tech
+// SONIC PRO V4 - Channel Auto React Dashboard - Denzel Tech
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -173,7 +173,7 @@ async function execute(sock, message, args = [], prefix = '.', context = {}) {
 
   await sock.sendMessage(chatId, { react: { text: '📢', key: message.key } }).catch(() => {});
 
-  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const bot = (settings.botName || 'SONIC PRO V4').toUpperCase();
   const config = readConfig();
   const channels = [...new Set([DIRECT_NEWSLETTER_JID, ...registeredJids, ...config.extraJids])];
   const ON = '✅ ON', OFF = '❌ OFF';
@@ -200,7 +200,7 @@ ${channels.map(j => `◽ ${j}`).join('\n')}
 ▸ \`${prefix}chreact discover\`
 ▸ \`${prefix}chreact reset\`
 
-🌐 https://kinghenz.vercel.app
+🌐 https://sonicpro-com.vercel.app
 👑 *Powered by ${bot}*`;
 
   const action = String(args[0] || '').toLowerCase();

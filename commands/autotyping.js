@@ -1,4 +1,4 @@
-// KINGHENZ V4 - AutoTyping Dashboard - Denzel Tech
+// SONIC PRO V4 - AutoTyping Dashboard - Denzel Tech
 const fs = require('fs');
 const path = require('path');
 const isOwnerOrSudo = require('../lib/isOwner');
@@ -41,7 +41,7 @@ async function getChannelContext(sock) {
       const meta = await fn.call(sock, 'invite', '0029Vb9AwScF6sn47ClubG1Z');
       if (meta?.id) return {
         forwardingScore: 999, isForwarded: true,
-        forwardedNewsletterMessageInfo: { newsletterJid: meta.id, newsletterName: 'KINGHENZ V4', serverMessageId: 1 },
+        forwardedNewsletterMessageInfo: { newsletterJid: meta.id, newsletterName: 'SONIC PRO V4', serverMessageId: 1 },
       };
     }
   } catch {}
@@ -49,7 +49,7 @@ async function getChannelContext(sock) {
 }
 
 async function autotypingCommand(sock, chatId, message) {
-  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const bot = (settings.botName || 'SONIC PRO V4').toUpperCase();
   const contextInfo = await getChannelContext(sock);
   const ON = '✅ ON', OFF = '❌ OFF';
 
@@ -86,7 +86,7 @@ Shows typing/recording presence before bot replies.
 ▸ \`.autotyping online on/off\`
 ▸ \`.autotyping <1-3>\` Toggle
 
-🌐 https://kinghenz.vercel.app
+🌐 https://sonicpro-com.vercel.app
 👑 *Powered by ${bot}*`;
 
     if (!args.length) {

@@ -54,7 +54,7 @@ function normalize(data, download, title) {
 }
 
 function buildCaption(dl) {
-  const bot = (settings.botName || 'KINGHENZ').toUpperCase();
+  const bot = (settings.botName || 'SONIC PRO').toUpperCase();
 
   const lines = [
     `╔═══════════════════╗`,

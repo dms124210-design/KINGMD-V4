@@ -1,4 +1,4 @@
-// KINGHENZ V4 - SETTINGS PANEL - Denzel Tech
+// SONIC PRO V4 - SETTINGS PANEL - Denzel Tech
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -10,7 +10,7 @@ const ON = '✅ ON';
 const OFF = '❌ OFF';
 const bool = (v) => v ? ON : OFF;
 
-// Your KINGHENZ anti/auto commands from menu.js
+// Your SONIC PRO anti/auto commands from menu.js
 const FEATURES = [
   { key: 'autobio',          file: 'autobio.json',        label: 'Auto Bio', emoji: '📝', desc: 'Automatically rotate WhatsApp About.' },
   { key: 'autostatus',       file: 'autoStatus.json',     label: 'Auto Status View', emoji: '👁️', desc: 'Automatically view status updates.' },
@@ -97,12 +97,12 @@ async function settingsCommand(sock, chatId, message) {
   } catch {}
   const contextInfo = channelJid ? {
     forwardingScore: 999, isForwarded: true,
-    forwardedNewsletterMessageInfo: { newsletterJid: channelJid, newsletterName: 'KINGHENZ V4', serverMessageId: 1 },
+    forwardedNewsletterMessageInfo: { newsletterJid: channelJid, newsletterName: 'SONIC PRO V4', serverMessageId: 1 },
   } : {};
 
   const text = message.message?.conversation || message.message?.extendedTextMessage?.text || '';
   const args = text.trim().split(/\s+/).slice(1);
-  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const bot = (settings.botName || 'SONIC PRO V4').toUpperCase();
 
   // Find feature by number OR name
   let spec = null;
@@ -138,7 +138,7 @@ async function settingsCommand(sock, chatId, message) {
       `Example: *.settings 14 toggle*`,
       `Example: *.settings antidelete on*`,
       ``,
-      `🌐 https://kinghenz.vercel.app`,
+      `🌐 https://sonicpro-com.vercel.app`,
       `👑 *Powered by ${bot}* 🔥 KING NEVER SLEEPS`,
     ];
     return sock.sendMessage(chatId, { text: lines.join('\n'), contextInfo }, { quoted: message });

@@ -1,4 +1,4 @@
-// KINGHENZ V4 - Save Status Dashboard - Denzel Tech
+// SONIC PRO V4 - Save Status Dashboard - Denzel Tech
 // Reply to a status to save it, or turn on auto-save (rate-limited).
 // Designed to avoid WhatsApp flood / bans.
 
@@ -66,7 +66,7 @@ async function getChannelContext(sock) {
       const meta = await fn.call(sock, 'invite', '0029Vb9AwScF6sn47ClubG1Z');
       if (meta?.id) return {
         forwardingScore: 999, isForwarded: true,
-        forwardedNewsletterMessageInfo: { newsletterJid: meta.id, newsletterName: 'KINGHENZ V4', serverMessageId: 1 },
+        forwardedNewsletterMessageInfo: { newsletterJid: meta.id, newsletterName: 'SONIC PRO V4', serverMessageId: 1 },
       };
     }
   } catch {}
@@ -172,7 +172,7 @@ async function fetchStatusMedia(sock, fullMsg, mediaMsg, type) {
 
 function statusHeader(candidates) {
   const who = lidToMention(candidates);
-  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const bot = (settings.botName || 'SONIC PRO V4').toUpperCase();
   const head =
 `╔═══════════════════╗
 ║ 💜 *${bot}* 💜
@@ -326,7 +326,7 @@ async function autoSave(sock, msg) {
 }
 
 async function savestatusCommand(sock, chatId, message, senderId) {
-  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const bot = (settings.botName || 'SONIC PRO V4').toUpperCase();
   const contextInfo = await getChannelContext(sock);
   const reply = (text) => sock.sendMessage(chatId, { text, contextInfo }, { quoted: message });
 
@@ -361,7 +361,7 @@ async function savestatusCommand(sock, chatId, message, senderId) {
 ▸ Reply to a status → \`.savestatus\`
 
 💡 Manual save is instant, auto-save is queued.
-🌐 https://kinghenz.vercel.app
+🌐 https://sonicpro-com.vercel.app
 👑 *Powered by ${bot}*`;
 
     // No args + no quoted status = dashboard

@@ -1,11 +1,11 @@
-// owner.js - KINGHENZ - Box Style + Hidden Channel + Website
+// owner.js - SONIC PRO - Box Style + Hidden Channel + Website
 const settings = require('../settings');
 
 async function ownerCommand(sock, chatId, message) {
   try {
     const ownerName = 'Denzel Tech';
     const ownerNumber = '254726476468';
-    const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+    const bot = (settings.botName || 'SONIC PRO V4').toUpperCase();
 
     // ===== RANDOM REACTS =====
     try {
@@ -64,7 +64,7 @@ ${randomPhrase}
 ╚══════════════════╝
 
 ╔═ *WEBSITE* ═╗
-║ 🌐 https://kinghenz.vercel.app
+║ 🌐 https://sonicpro-com.vercel.app
 ╚══════════════════╝
 
 💬 Tap the contact below to chat with him!

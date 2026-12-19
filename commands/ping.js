@@ -1,4 +1,4 @@
-// ping.js - BOX LIKE YOUR PIC - KINGHENZ V4
+// ping.js - BOX LIKE YOUR PIC - SONIC PRO V4
 const { getVersion } = require('../lib/version');
 
 async function pingCommand(sock, chatId, message) {
@@ -14,7 +14,7 @@ async function pingCommand(sock, chatId, message) {
         const uptime = `${Math.floor(up/3600)}h ${Math.floor((up%3600)/60)}m ${up%60}s`;
 
         const msg = `╔═══════════════════╗
-║ 💜 *KINGHENZ V4* 💜
+║ 💜 *SONIC PRO V4* 💜
 ║ ⚡ *v${getVersion()} | CYBER MODE*
 ╚═══════════════════╝
 
@@ -43,7 +43,7 @@ async function pingCommand(sock, chatId, message) {
             isForwarded: true,
             forwardedNewsletterMessageInfo: {
                 newsletterJid: channelJid || '120363161513685998@newsletter',
-                newsletterName: 'KINGHENZ BOT UPDATE',
+                newsletterName: 'SONIC PRO BOT UPDATE',
                 serverMessageId: 1
             }
         };

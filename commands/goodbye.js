@@ -1,4 +1,4 @@
-// KINGHENZ V4 - Goodbye Dashboard - Denzel Tech
+// SONIC PRO V4 - Goodbye Dashboard - Denzel Tech
 const { handleGoodbye } = require('../lib/welcome');
 const { isGoodByeOn, getGoodbye } = require('../lib/index');
 const { lidToMention } = require('../lib/jidHelper');
@@ -16,7 +16,7 @@ async function getChannelContext(sock) {
       const meta = await fn.call(sock, 'invite', '0029Vb9AwScF6sn47ClubG1Z');
       if (meta?.id) return {
         forwardingScore: 999, isForwarded: true,
-        forwardedNewsletterMessageInfo: { newsletterJid: meta.id, newsletterName: 'KINGHENZ V4', serverMessageId: 1 },
+        forwardedNewsletterMessageInfo: { newsletterJid: meta.id, newsletterName: 'SONIC PRO V4', serverMessageId: 1 },
       };
     }
   } catch {}
@@ -24,7 +24,7 @@ async function getChannelContext(sock) {
 }
 
 async function goodbyeCommand(sock, chatId, message, match) {
-  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const bot = (settings.botName || 'SONIC PRO V4').toUpperCase();
   const contextInfo = await getChannelContext(sock);
 
   if (!chatId.endsWith('@g.us')) {
@@ -59,7 +59,7 @@ async function goodbyeCommand(sock, chatId, message, match) {
 👥 *Group:* ${groupName}
 💠 *Goodbye:* ${enabled ? '✅ ON' : '❌ OFF'}
 📝 *Custom Message:*
-${custom || 'Default KINGHENZ message'}
+${custom || 'Default SONIC PRO message'}
 
 🔧 *Commands:*
 ▸ \`.goodbye on\`
@@ -68,7 +68,7 @@ ${custom || 'Default KINGHENZ message'}
 
 💡 Variables: *{user}* *{group}*
 
-🌐 https://kinghenz.vercel.app
+🌐 https://sonicpro-com.vercel.app
 👑 *Powered by ${bot}*`,
       contextInfo,
     }, { quoted: message });
@@ -88,7 +88,7 @@ async function handleLeaveEvent(sock, id, participants) {
   try { enabled = await isGoodByeOn(id); } catch {}
   if (!enabled) return;
 
-  const bot = (settings.botName || 'KINGHENZ V4').toUpperCase();
+  const bot = (settings.botName || 'SONIC PRO V4').toUpperCase();
   const contextInfo = await getChannelContext(sock);
 
   let customMessage = '';

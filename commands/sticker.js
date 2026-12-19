@@ -27,7 +27,7 @@ async function addExif(buffer) {
   await img.load(buffer);
   const json = {
     'sticker-pack-id': crypto.randomBytes(32).toString('hex'),
-    'sticker-pack-name': settings.packname || 'KINGHENZ V4',
+    'sticker-pack-name': settings.packname || 'SONIC PRO V4',
     'sticker-pack-publisher': settings.author || 'Denzel Tech',
     emojis: ['👑'],
   };

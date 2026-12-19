@@ -116,7 +116,7 @@ async function playCommand(sock, chatId, message) {
             isForwarded: true,
             forwardedNewsletterMessageInfo: {
                 newsletterJid: channelJid,
-                newsletterName: "KINGHENZ V4",
+                newsletterName: "SONIC PRO V4",
                 serverMessageId: 1
             }
         } : {};
@@ -126,7 +126,7 @@ async function playCommand(sock, chatId, message) {
             audio: { url: audioUrl },
             mimetype: "audio/mpeg",
             fileName: `${audioTitle}.mp3`,
-            caption: `🎵 *${audioTitle}*\n🎤 *Artist:* ${artistName}\n👀 *Views:* ${views}\n⏱️ *Duration:* ${duration}\n\n> Powered by KINGHENZ V4`,
+            caption: `🎵 *${audioTitle}*\n🎤 *Artist:* ${artistName}\n👀 *Views:* ${views}\n⏱️ *Duration:* ${duration}\n\n> Powered by SONIC PRO V4`,
             contextInfo: channelContext
         }, { quoted: message });
 

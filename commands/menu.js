@@ -20,7 +20,7 @@ async function helpCommand(sock, chatId, message, custom = {}) {
     else if (hour >= 15 && hour < 19) greet = "🌇 NEON EVENING";
 
     const botName = 'K̷I̷N̷G̷H̷E̷N̷Z̷ V4';
-    const owner = custom.ownerName || settings.botOwner || 'KINGHENZ V4';
+    const owner = custom.ownerName || settings.botOwner || 'SONIC PRO V4';
     const version = getVersion();
 
     const uptimeSec = Math.floor(process.uptime());
@@ -32,7 +32,7 @@ async function helpCommand(sock, chatId, message, custom = {}) {
 
     const MAIN_INVITE = "0029Vb9AwScF6sn47ClubG1Z";
     const BACKUP_INVITE = "0029VbCwmFXDzgT4FzZm6d28";
-    const MY_CHANNEL_NAME = "KINGHENZ V4";
+    const MY_CHANNEL_NAME = "SONIC PRO V4";
 
     let channelJid = null;
     try {
@@ -54,7 +54,7 @@ async function helpCommand(sock, chatId, message, custom = {}) {
 ├▢📚 Commands: *432*
 ├▢🌍 *${greet} | ${dayName}*
 ├▢🌐 *Free Bot:*
-https://kinghenz.vercel.app
+https://sonicpro-com.vercel.app
 ╚════════◇◆◇═══════╝
 
 ╔═══════════════╗
@@ -589,8 +589,8 @@ https://kinghenz.vercel.app
 ╠──────────────────╣
  *MultiDevice WhatsApp Bot ❤️‍🔥*
   Creator: *${owner}*
-  📺 https://kinghenz.up.railway.app
-  💻 github.com/kinghenz
+  📺 https://sonicpro-com.vercel.app
+  💻 github.com/SONIC PRO
  Thanks For Using Our Bot🙏 
 ╚══════════════════╝`;
 
