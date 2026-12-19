@@ -19,7 +19,7 @@ async function helpCommand(sock, chatId, message, custom = {}) {
     else if (hour >= 12 && hour < 15) greet = "☀️ NEON AFTERNOON";
     else if (hour >= 15 && hour < 19) greet = "🌇 NEON EVENING";
 
-    const botName = 'K̷I̷N̷G̷H̷E̷N̷Z̷ V4';
+    const botName = ' SONIC PRO';
     const owner = custom.ownerName || settings.botOwner || 'SONIC PRO V4';
     const version = getVersion();
 
@@ -45,7 +45,7 @@ async function helpCommand(sock, chatId, message, custom = {}) {
 
     let helpMessage = `*Hey @${userTag}*
 ╔════════◇◆◇═══════╗
-├ *❄️🌹K̷I̷N̷G̷H̷E̷N̷Z̷ V4🌹❄️* 
+├ *❄️🌹 SONIC PRO🌹❄️* 
 ├▢👑 Owner: *${owner}*
 ├▢🕐 *${dateStr}, ${timeStr}*
 ├▢⏱️ Uptime: *${uptimeStr}*
