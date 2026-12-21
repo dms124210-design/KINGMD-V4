@@ -103,6 +103,8 @@ const premiumCommand = require('./commands/premium/checker');
 const premiumFeatures = require('./commands/premium/premium');
 const setbotppCommand = require('./commands/premium/setbotpp');
 const autoreplyCommand = require('./commands/premium/autoreply');
+const { handleAutoreply } = autoreplyCommand;
+const storeCommand = require('./commands/premium/store');
 const groupprivateCommand = require('./commands/premium/groupprivate');
 const awayCommand = require('./commands/premium/away');
 const scheduleCommand = require('./commands/premium/schedule');
@@ -235,9 +237,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
         if (!isGroup && !message.key.fromMe && !senderIsSudo) {
             try { const pmState = readPmBlockerState(); if (pmState.enabled) { await sock.sendMessage(chatId, { text: pmState.message || 'Private messages are blocked. Please contact the owner in groups only.' }); await new Promise(r => setTimeout(r, 1500)); try { await sock.updateBlockStatus(chatId, 'block'); } catch (e) { } return; } } catch (e) { }
         }
+        try { await handleAutoreply(sock, message); } catch (e) { console.error('[autoreply handler]', e.message || e); }
         if (!userMessage.startsWith('.') && userMessage !== 'password') {
             try {
-                const premiumStatus = await premiumCommand.checkPremium(sock, senderId);
+                const premiumStatus = await premiumCommand.checkPremium(sock, senderId, message);
                 if (premiumStatus.premium && await premiumFeatures.onMessage(sock, chatId, message, rawText)) return;
             } catch (e) { console.error('[premium features] Incoming message handler:', e.message || e); }
             await handleAutotypingForMessage(sock, chatId, userMessage);
@@ -269,17 +272,15 @@ async function handleMessages(sock, messageUpdate, printLog) {
         switch (true) {
             case userMessage === 'password' || userMessage === '.password': { await passwordCommand(sock, chatId, message); commandExecuted = true; break; }
             case userMessage === '.premium': { await premiumCommand(sock, chatId, message, senderId); commandExecuted = true; break; }
-            case /^\.(setbotpp|autoreply|groupprivate|away|schedule|filter|persona|ghost|pollvote)(?:\s|$)/i.test(rawText.trim()): {
+            case /^\.(setbotpp|setbotname|autoreply|groupprivate|away|schedule|filter|persona|ghost|pollvote|store)(?:\s|$)/i.test(rawText.trim()): {
                 const [cmd, ...parts] = rawText.trim().slice(1).split(/\s+/);
-                const args = parts.join(' ');
-                const handlers = { setbotpp: setbotppCommand, autoreply: autoreplyCommand, groupprivate: groupprivateCommand, away: awayCommand, schedule: scheduleCommand, filter: filterCommand, persona: personaCommand, ghost: ghostCommand, pollvote: pollvoteCommand };
-                const premiumStatus = await premiumCommand.checkPremium(sock, senderId);
-                if (!premiumStatus.premium) {
-                    await sock.sendMessage(chatId, { text: '👑 This command is available to SONIC PRO V4 Premium subscribers only. Use .premium to check your subscription.' }, { quoted: message });
-                    commandExecuted = true;
-                    break;
+                const handlers = { setbotpp: setbotppCommand, setbotname: setbotppCommand, autoreply: autoreplyCommand, groupprivate: groupprivateCommand, away: awayCommand, schedule: scheduleCommand, filter: filterCommand, persona: personaCommand, ghost: ghostCommand, pollvote: pollvoteCommand, store: storeCommand };
+                if (!['setbotpp','setbotname','autoreply','persona','pollvote','store'].includes(cmd.toLowerCase())) {
+                    const premiumStatus = await premiumCommand.checkPremium(sock, senderId, message);
+                    if (!premiumStatus.premium) { await sock.sendMessage(chatId, { text: '👑 This command is available to Premium subscribers only. Use .premium to check your subscription.' }, { quoted: message }); commandExecuted = true; break; }
                 }
-                await handlers[cmd.toLowerCase()](sock, chatId, message, args);
+                const addedCommand = ['setbotpp','setbotname','autoreply','persona','pollvote','store'].includes(cmd.toLowerCase());
+                await handlers[cmd.toLowerCase()](sock, chatId, message, addedCommand ? parts : parts.join(' '));
                 commandExecuted = true;
                 break;
             }
@@ -300,13 +301,13 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.cr' || userMessage.startsWith('.cr ') || userMessage === '.channelreact' || userMessage.startsWith('.channelreact ') || userMessage === '.chanreact' || userMessage.startsWith('.chanreact ') || userMessage === '.chreact' || userMessage.startsWith('.chreact '): {
                 const parts = rawText.trim().split(/\s+/);
                 const prefix = settings.prefix || '.';
-                const premiumStatus = await premiumCommand.checkPremium(sock, senderId);
+                const premiumStatus = await premiumCommand.checkPremium(sock, senderId, message);
                 if (!premiumStatus.premium) {
                     await sock.sendMessage(chatId, { text: '👑 .chreact is available to SONIC PRO V4 Premium subscribers only. Use .premium to check your subscription.' }, { quoted: message });
                     commandExecuted = true;
                     break;
                 }
-                await chreactCommand(sock, chatId, message, parts.slice(1).join(' '));
+                await chreactCommand(sock, chatId, message, parts.slice(1));
                 commandExecuted = true;
                 break;
             }
