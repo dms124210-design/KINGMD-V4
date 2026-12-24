@@ -1,5 +1,5 @@
  require('dotenv').config();
-const { getVersion } = require('./lib/version');
+const { getVersion } = require('./lib/version.js');
 
 const settings = {
   packname: 'SONIC PRO V4',

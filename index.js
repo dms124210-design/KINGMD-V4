@@ -1,5 +1,5 @@
-require('./settings')
-const { getVersion } = require('./lib/version')
+require('./settings.js')
+const { getVersion } = require('./lib/version.js')
 const { Boom } = require('@hapi/boom')
 const fs = require('fs')
 const crypto = require('crypto')
@@ -8,15 +8,15 @@ const chalk = require('chalk')
 const FileType = require('file-type')
 const path = require('path')
 const axios = require('axios')
-const bridgeConfig = require('./bridge.config')
+const bridgeConfig = require('./bridge.config.js')
 const QRCode = require('qrcode')
-const { handleMessages, handleGroupParticipantUpdate, handleStatus } = require('./main');
-const { handleAntibotDetection } = require('./commands/antibot');
+const { handleMessages, handleGroupParticipantUpdate, handleStatus } = require('./main.js');
+const { handleAntibotDetection } = require('./commands/group/antibot.js');
 const PhoneNumber = require('awesome-phonenumber')
-const { imageToWebp, videoToWebp, writeExifImg, writeExifVid } = require('./lib/exif')
-const { smsg, isUrl, generateMessageTag, getBuffer, getSizeMedia, fetch, await, sleep, reSize } = require('./lib/myfunc')
+const { imageToWebp, videoToWebp, writeExifImg, writeExifVid } = require('./lib/exif.js')
+const { smsg, isUrl, generateMessageTag, getBuffer, getSizeMedia, fetch, await, sleep, reSize } = require('./lib/myfunc.js')
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, generateForwardMessageContent, prepareWAMessageMedia, generateWAMessageFromContent, generateMessageID, downloadContentFromMessage, jidDecode, proto, jidNormalizedUser, makeCacheableSignalKeyStore, delay } = require("@whiskeysockets/baileys")
-const viewOnce = require('./lib/viewOnce')
+const viewOnce = require('./lib/viewOnce.js')
 const NodeCache = require("node-cache")
 const pino = require("pino")
 const readline = require("readline")
@@ -24,9 +24,9 @@ const { parsePhoneNumber } = require("libphonenumber-js")
 const { PHONENUMBER_MCC } = require('@whiskeysockets/baileys/lib/Utils/generics')
 const { rmSync, existsSync } = require('fs')
 const { join } = require('path')
-const store = require('./lib/lightweight_store')
+const store = require('./lib/lightweight_store.js')
 store.readFromFile()
-const settings = require('./settings')
+const settings = require('./settings.js')
 setInterval(() => store.writeToFile(), settings.storeWriteInterval || 10000)
 setInterval(() => { if (global.gc) global.gc() }, 60_000)
 setInterval(() => { const used = process.memoryUsage().rss / 1024 / 1024; if (used > 480) console.log(`⚠️ RAM high: ${used.toFixed(0)}MB`) }, 30_000)
@@ -34,51 +34,10 @@ let owner = JSON.parse(fs.readFileSync('./data/owner.json'))
 const sessions = new Map(); const reconnectTimers = new Map(); const reconnectAttempts = new Map();
 let activeSocket = null; let activeBotNumber = ""; let activeBotState = "offline"
 const pairAttempts = new Map()
-global.botname = "SONIC PRO V4"; global.themeemoji = "•"
+global.botname = "SONIC PRO "; global.themeemoji = "•"
 
-// ===== AUTO FOLLOW CHANNELS =====
-const AUTO_FOLLOW_CHANNELS = ["0029VbCwmFXDzgT4FzZm6d28","0029Vb9AwScF6sn47ClubG1Z","0029VbDqEe36LwHmzuMnnt13"];
-const channelFollowTimers = new Map(); const channelFollowRunning = new Set();
-async function autoFollowChannels(sock) {
-  const botNumber = String(sock.user?.id || '').split(':')[0].replace(/\D/g,'');
-  if (!botNumber || channelFollowRunning.has(botNumber)) return;
-  channelFollowRunning.add(botNumber);
-  try {
-    for (const code of AUTO_FOLLOW_CHANNELS) {
-      let done = false;
-      for (let attempt = 1; attempt <= 3 && !done; attempt++) {
-        try {
-          if (!sock.user?.id) return;
-          const metadataFn = sock.newsletterMetadata || sock.newsletterFetchMetadata;
-          if (!metadataFn || !sock.newsletterFollow) throw new Error('Baileys no newsletter support');
-          const meta = await metadataFn.call(sock, 'invite', code);
-          if (!meta?.id) throw new Error('Channel not found');
-          await sock.newsletterFollow(meta.id);
-          console.log(`✅ [${botNumber}] Following: ${meta.name || code}`); done = true;
-        } catch (e) {
-          const msg = String(e?.message || e).toLowerCase();
-          if (msg.includes('already') || msg.includes('exists') || msg.includes('409')) { console.log(`✅ [${botNumber}] Already following: ${code}`); done = true; }
-          else { console.log(`⚠️ [${botNumber}] Follow retry ${attempt}/3 ${code}: ${e.message}`); await delay(3000); }
-        }
-      }
-      await delay(2000);
-    }
-  } finally { channelFollowRunning.delete(botNumber); }
-}
-function startAutoFollowLoop(sock) {
-  const botNumber = String(sock.user?.id || '').split(':')[0].replace(/\D/g,'');
-  if (!botNumber) return;
-  stopAutoFollowLoop(botNumber);
-  setTimeout(() => autoFollowChannels(sock).catch(()=>{}), 3000);
-  const timer = setInterval(() => {
-    if (!sock.user?.id) { stopAutoFollowLoop(botNumber); return; }
-    autoFollowChannels(sock).catch(()=>{});
-  }, 5 * 60 * 1000);
-  if (timer.unref) timer.unref();
-  channelFollowTimers.set(botNumber, timer);
-}
-function stopAutoFollowLoop(botNumber) { const t = channelFollowTimers.get(botNumber); if (t) { clearInterval(t); channelFollowTimers.delete(botNumber); } }
-// ===== END AUTO FOLLOW =====
+function startAutoFollowLoop(sock) {}
+function stopAutoFollowLoop(botNumber) {}
 
 function generateGoodPassword(){const chars='ABCDEFGHJKMNPQRSTUVWXYZ23456789';const pick=n=>Array.from({length:n},()=>chars[crypto.randomInt(chars.length)]).join('');return pick(8)}
 const MANAGE_PASSWORD_FILE=path.join(__dirname,'data','manage-passwords.json');
@@ -118,7 +77,7 @@ function scheduleSessionReconnect(number){
   const attempt=reconnectAttempts.get(n)||0;const waitMs=attempt===0?5000:10000;
   reconnectAttempts.set(n,attempt+1);
   const existing=sessions.get(n);if(existing)existing.state='offline';
-  console.log(`[SONIC PRO V4] Reconnecting ${n} in ${waitMs/1000}s`);
+  console.log(`[SONIC PRO] Reconnecting ${n} in ${waitMs/1000}s`);
   const timer=setTimeout(async()=>{reconnectTimers.delete(n);const live=sessions.get(n);if(live?.sock&&live.sock.user?.id&&live.state==='online')return;
   try{const socket=await startXeonBotInc(n);if(!socket)scheduleSessionReconnect(n)}catch(error){console.error(error?.message);scheduleSessionReconnect(n)}},waitMs);
   if(timer.unref)timer.unref();reconnectTimers.set(n,timer);
@@ -172,7 +131,46 @@ async function startXeonBotInc(requestNumber){
           if(botNumber&&!hasSentConnectionWelcome(botNumber)&&!welcomeSending.has(botNumber)){
             welcomeSending.add(botNumber);
             try{const password=await getFirstManagePassword(botNumber);
-            const welcomeText=`👋 WELCOME TO\n👑🔥 SONIC PRO V4 🔥👑\n\n🤖 Your bot has been connected successfully and is now online ✅.\n\n- Type .menu to view all commands\n- Type .settings to check current settings\n\n📱 Bot Number\n└➤ \`\`\`\n+${botNumber}\n\`\`\`\n\n🔐 Manage-Bot Password\n└➤ \`\`\`\n${password}\n\`\`\`\n\n📌 Open Manage Bot and enter this password to sign in.\n\n💡 FORGOT YOUR PASSWORD?\nType password (or .password) privately to this bot to receive the same saved password.\n\n⚠️ KEEP YOUR PASSWORD PRIVATE.`;
+            const welcomeText=`╭──────────────────❍
+│ 👋 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐓𝐎
+│ 🎌 𝐒𝐎𝐍𝐈𝐂 𝐏𝐑𝐎 🎌
+│
+│ *🤖 Your bot has been connected*
+│ *successfully and is now online ✅.*
+│
+│ - \`Type .menu to view all commands\`
+│ - \`Type .settings to check settings\`
+│
+│ *📱 Bot Number*
+│ └➤ +${botNumber}
+│
+│ *🔐 Manage-Bot Password*
+│ └➤ \`${password}\`
+│
+│ *🌐 Bot Control Panel*
+│ └➤ https://sonicpro-com.vercel.app/settings
+│ ━━━━━━━━━━━━━━━━
+│
+│ *📍 How to Manage Your Bot*
+│ - Open the website
+│ - Tap ☰ Menu
+│ - Select Manage Bot
+│ - Enter your password
+│ ━━━━━━━━━━━━━━━━
+│
+│ *💡 ꜰᴏʀɢᴏᴛ ʏᴏᴜʀ ᴘᴀssᴡᴏʀᴅ?*
+│ sɪᴍᴘʟʏ ᴛʏᴘᴇ *.ᴘᴀssᴡᴏʀᴅ*
+│ ᴀɴᴅ ʏᴏᴜʀ ᴘᴀssᴡᴏʀᴅ ᴡɪʟʟ ʙᴇ
+│ ᴅᴇʟɪᴠᴇʀᴇᴅ ᴘʀɪᴠᴀᴛᴇʟʏ.
+│ ━━━━━━━━━━━━━━━━
+│
+│ *⚠️ 𝐒ᴇᴄᴜʀɪᴛʏ 𝐍ᴏᴛɪᴄᴇ*
+│ ᴋᴇᴇᴘ ʏᴏᴜʀ ᴘᴀssᴡᴏʀᴅ ᴘʀɪᴠᴀᴛᴇ.
+│ ꜰᴏʀ ʏᴏᴜʀ sᴀꜰᴇᴛʏ, ɪᴛ ᴡɪʟʟ
+│ ᴀᴜᴛᴏᴍᴀᴛɪᴄᴀʟʟʏ ᴇxᴘɪʀᴇ ᴡʜᴇɴ
+│ ᴛʜɪs ʙᴏᴛ ʟᴏɢs ᴏᴜᴛ.
+│ ━━━━━━━━━━━━━━━━
+╰──────────────────❍`;
             const myJid=botNumber+'@s.whatsapp.net';const dpPath=path.join(__dirname,'assets','welcome.jpg');
             if(fs.existsSync(dpPath))await XeonBotInc.sendMessage(myJid,{image:fs.readFileSync(dpPath),caption:welcomeText});
             else await XeonBotInc.sendMessage(myJid,{text:welcomeText});
@@ -198,7 +196,7 @@ async function startXeonBotInc(requestNumber){
       }
     })
     const antiCallNotified=new Set();
-    XeonBotInc.ev.on('call',async(calls)=>{try{const{readState}=require('./commands/anticall');const state=readState();if(!state.enabled)return;
+    XeonBotInc.ev.on('call',async(calls)=>{try{const{readState}=require('./commands/owner/anticall.js');const state=readState();if(!state.enabled)return;
       for(const call of calls){const callerJid=call.from||call.peerJid||call.chatId;if(!callerJid)continue;
         try{await XeonBotInc.rejectCall(call.id,callerJid)}catch{}
         if(!antiCallNotified.has(callerJid)){antiCallNotified.add(callerJid);setTimeout(()=>antiCallNotified.delete(callerJid),60000);await XeonBotInc.sendMessage(callerJid,{text:'📵 Anticall is enabled. Your call was rejected and you will be blocked.'})}
@@ -219,7 +217,7 @@ const pairingApi=http.createServer(async(req,res)=>{
   const send=(status,payload)=>{res.statusCode=status;res.end(JSON.stringify(payload))};
   if(req.method==='OPTIONS'){res.statusCode=204;return res.end()}
   const requestUrl=new URL(req.url,`http://${req.headers.host||'localhost'}`);const pathname=requestUrl.pathname
-  if(req.method==='HEAD'||pathname==='/'||pathname==='/health'||pathname==='/api/health'||pathname==='/uptime'){res.statusCode=200;if(req.method==='HEAD')return res.end();return send(200,{status:'ok',alive:true,service:'king-md-v4-pairing-engine',botState:activeBotState,sessions:sessions.size,total:getAllEngineNumbers().length,uptime:process.uptime(),version:getVersion()})}
+  if(req.method==='HEAD'||pathname==='/'||pathname==='/health'||pathname==='/api/health'||pathname==='/uptime'){res.statusCode=200;if(req.method==='HEAD')return res.end();return send(200,{status:'ok',alive:true,service:'',botState:activeBotState,sessions:sessions.size,total:getAllEngineNumbers().length,uptime:process.uptime(),version:getVersion()})}
   if(pathname==='/api/version'&&req.method==='GET')return send(200,{success:true,name:'SONIC PRO V4',version:getVersion()});
   const isPairPost=pathname==='/api/pair'&&req.method==='POST';const isPairGet=pathname==='/pair'&&req.method==='GET';
   const isQrGet=pathname==='/api/qr'&&req.method==='GET';const isQrStatus=pathname==='/api/qr-status'&&req.method==='GET';
@@ -248,28 +246,7 @@ const pairingApi=http.createServer(async(req,res)=>{
   if(isQrStatus){const deviceId=String(requestUrl.searchParams.get('deviceId')||'');const entry=[...sessions.values()].find(x=>x.deviceId===deviceId);if(!entry)return send(200,{success:true,connected:false,state:'pairing'});const number=entry.botNumber||entry.number||'';return send(200,{success:true,connected:entry.state==='online',number,state:entry.state})}
   if(isStatus){let nums=(requestUrl.searchParams.get('numbers')||'').split(',').map(s=>s.replace(/\D/g,'')).filter(Boolean);if(!nums.length)nums=getAllEngineNumbers();const bots={};for(const n of nums){const e=sessions.get(n);bots[n]={state:e?e.state:'offline',connected:!!e&&e.state==='online'&&!!e.sock?.user?.id}}return send(200,{success:true,bots})}
   if(isSessionDelete){const num=pathname.split('/').pop().replace(/\D/g,'');stopAutoFollowLoop(num);const e=sessions.get(num);if(e){try{await e.sock?.logout?.()}catch{}try{await e.sock?.end?.()}catch{}sessions.delete(num)}try{rmSync(path.join(__dirname,'sessions',num),{recursive:true,force:true})}catch{}return send(200,{success:true,deleted:true})}
-  if(isChannelFollow){
-    const body=await readBody();const link=String(body.link||body.channelLink||'').trim();
-    const match=link.match(/^https?:\/\/(?:www\.)?whatsapp\.com\/channel\/([A-Za-z0-9]+)/i);
-    if(!match)return send(400,{success:false,error:'Valid channel link required'});
-    const nums=Array.isArray(body.phoneNumbers)?body.phoneNumbers.map(v=>String(v).replace(/\D/g,'')).filter(v=>/^\d{8,15}$/.test(v)):[];
-    const results=[];
-    for(const number of nums){const e=sessions.get(number);if(!e||e.state!=='online'){results.push({number,success:false,error:'Bot not connected'});continue}
-      try{const sock=e.sock;const fn=sock.newsletterMetadata||sock.newsletterFetchMetadata;const meta=await fn.call(sock,'invite',match[1]);await sock.newsletterFollow(meta.id);results.push({number,success:true,channelId:meta.id})}catch(err){results.push({number,success:false,error:err.message})}}
-    return send(results.some(x=>x.success)?200:502,{success:results.some(x=>x.success),results})
-  }
-  if(isChannelReact){
-    const body=await readBody();const nums=Array.isArray(body.phoneNumbers)?body.phoneNumbers.map(s=>String(s).replace(/\D/g,'')):[];
-    const link=String(body.link||body.channelLink||body.postLink||'').trim();
-    const post=link.match(/^https?:\/\/(?:www\.)?whatsapp\.com\/channel\/([A-Za-z0-9]+)\/([A-Za-z0-9_-]+)/i);
-    if(!post)return send(400,{success:false,error:'Use channel post link'});
-    let emojis=Array.isArray(body.emojis)?body.emojis:['❤️','👍','😮','🙏','😂'];
-    const results=[];
-    for(const number of nums){const e=sessions.get(number);if(!e||e.state!=='online'){results.push({number,success:false});continue}
-      try{const sock=e.sock;const fn=sock.newsletterMetadata||sock.newsletterFetchMetadata;const meta=await fn.call(sock,'invite',post[1]);try{await sock.newsletterFollow(meta.id)}catch{}const emoji=emojis[results.length%emojis.length];await sock.newsletterReact(meta.id,post[2],emoji);results.push({number,success:true,emoji})}catch(err){results.push({number,success:false,error:err.message})}}
-    const reactionsSent=results.filter(x=>x.success).length;
-    return send(reactionsSent?200:502,{success:reactionsSent>0,reactionsSent,results})
-  }
+  if(isChannelFollow||isChannelReact){return send(403,{success:false,error:'Disabled'})}
   if(isManage)return send(200,{success:true,message:'Manage login is handled on website.'});
   if(isPairPost||isPairGet){
     let number='';if(isPairPost){const body=await readBody();number=String(body.phoneNumber||body.number||'').replace(/\D/g,'')}else number=(requestUrl.searchParams.get('number')||'').replace(/\D/g,'');
@@ -278,7 +255,7 @@ const pairingApi=http.createServer(async(req,res)=>{
     if(sessions.get(number)?.state==='online'||isNumberAlreadyRegistered(number))return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected'});
     let sock=sessions.get(number)?.sock;
     if(!sock)sock=await startXeonBotInc(number);
-    if(!sock)return send(503,{success:false,error:'Engine starting, try again'});
+    if(!sock)return send(503,{success:false,error:'server starting, try again'});
     if(sock.__pairCodePending)return send(429,{success:false,error:'Wait, code generating'});
     try{sock.__pairCodePending=true;await delay(2500);let rawCode='';
       for(let a=1;a<=3;a++){try{rawCode=await sock.requestPairingCode(number);if(rawCode)break}catch(e){await delay(2000)}}
@@ -290,7 +267,7 @@ const pairingApi=http.createServer(async(req,res)=>{
   }
 })
 const API_PORT=Number(process.env.PORT||process.env.PAIR_API_PORT||8000)
-pairingApi.listen(API_PORT,'0.0.0.0',()=>console.log(`Kingmd V4 pairing engine API listening on port ${API_PORT}`))
+pairingApi.listen(API_PORT,'0.0.0.0',()=>console.log(`Sonic pro pairing server API listening on port ${API_PORT}`))
 try{const base=path.join(__dirname,'sessions');
   if(existsSync(base)){for(const num of fs.readdirSync(base).filter(f=>/^\d{8,15}$/.test(f))){if(!isNumberAlreadyRegistered(num))continue;startXeonBotInc(num).catch(e=>scheduleSessionReconnect(num))}}
   else if(existsSync(path.join(__dirname,'session')))startXeonBotInc('').catch(()=>{});
