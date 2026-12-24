@@ -2,6 +2,7 @@ const settings = require('../../settings.js');
 const fs = require('fs');
 const path = require('path');
 const { getVersion } = require('../../lib/version.js');
+const prefixTools = require('../owner/prefix.js');
 
 async function helpCommand(sock, chatId, message, custom = {}) {
     const sender = message.key.participant || message.key.remoteJid;
@@ -73,6 +74,7 @@ https://sonicpro-com.vercel.app
   👑 *OWNER*
 ╠───────────────╣
 ║ ➣ *.mode*
+║ ➣ *.prefix*
 ║ ➣ *.settings*
 ║ ➣ *.password*
 ║ ➣ *.info*
@@ -84,11 +86,13 @@ https://sonicpro-com.vercel.app
 ║ ➣ *.setbotbio*
 ║ ➣ *.autobio*
 ║ ➣ *.autostatus*
+║ ➣ *.statusview on/off*
 ║ ➣ *.autotyping*
 ║ ➣ *.autorecording*
 ║ ➣ *.autoreact*
 ║ ➣ *.anticall*
 ║ ➣ *.antidelete*
+║ ➣ *.antivv on/off* (text alert only; no media copy)
 ║ ➣ *.antiviewonce*
 ║ ➣ *.antideletestatus*
 ║ ➣ *.addsudo*
@@ -175,7 +179,9 @@ https://sonicpro-com.vercel.app
 ║ ➣ *.onlineadmins*
 ║ ➣ *.onlinestats*
 ║ ➣ *.welcome*
+║ ➣ *.setwelcome <message>*
 ║ ➣ *.goodbye*
+║ ➣ *.setgoodbye <message>*
 ║ ➣ *.rules*
 ║ ➣ *.poll*
 ║ ➣ *.afk*
@@ -185,6 +191,7 @@ https://sonicpro-com.vercel.app
 ║ ➣ *.antigroupmention*
 ║ ➣ *.antichannelfwd*
 ║ ➣ *.antigroupstatus*
+║ ➣ *.antistatus on/off*
 ║ ➣ *.antibot*
 ║ ➣ *.antibadword*
 ║ ➣ *.antispam*
@@ -555,6 +562,7 @@ https://sonicpro-com.vercel.app
 ╠───────────────╣
 ║ ➣ *.premium*
 ║ ➣ *.setbotpp*
+║ ➣ *.botdp* (reply to photo)
 ║ ➣ *.setbotname*
 ║ ➣ *.autoreply*
 ║ ➣ *.groupprivate*
@@ -564,7 +572,10 @@ https://sonicpro-com.vercel.app
 ║ ➣ *.persona*
 ║ ➣ *.ghost*
 ║ ➣ *.chreact*
+║ ➣ *.chreact2 on/off*
 ║ ➣ *.pollvote*
+║ ➣ *.chvote*
+║ ➣ *.chvote2*
 ║ ➣ *.store*
 ╚═══════════════╝
 
@@ -578,12 +589,16 @@ https://sonicpro-com.vercel.app
  Thanks For Using Our Bot🙏 
 ╚══════════════════╝`;
 
+    const currentPrefix = prefixTools.getPrefix();
+    if (currentPrefix !== '.') helpMessage = helpMessage.replace(/\*\.([a-z0-9])/gi, (_match, command) => `*${currentPrefix}${command}`);
+
     try {
         const reacts = ["💜", "⚡", "🔮", "👾", "🤖"];
         await sock.sendMessage(chatId, { react: { text: reacts[Math.floor(Math.random() * reacts.length)], key: message.key } });
 
         const customPicture = botNumber ? path.join(__dirname, '../../data/managebot-profile-pictures', botNumber + '.jpg') : '';
-        const imagePath = customPicture && fs.existsSync(customPicture) ? customPicture : path.join(__dirname, '../assets/menu.jpeg');
+        const defaultPicture = path.join(__dirname, '../../assets/menu.jpeg');
+        const imagePath = customPicture && fs.existsSync(customPicture) ? customPicture : defaultPicture;
 
         const channelContext = channelJid ? {
             forwardingScore: 999,
@@ -597,9 +612,14 @@ https://sonicpro-com.vercel.app
 
         if (fs.existsSync(imagePath)) {
             const fileBuffer = fs.readFileSync(imagePath);
+            const pngSignature = Buffer.from('89504e470d0a1a0a', 'hex');
+            const isPng = fileBuffer.subarray(0, 8).equals(pngSignature);
+            const isJpeg = fileBuffer[0] === 0xff && fileBuffer[1] === 0xd8 && fileBuffer[2] === 0xff;
+            const isWebp = fileBuffer.subarray(0, 4).toString() === 'RIFF' && fileBuffer.subarray(8, 12).toString() === 'WEBP';
+            const mimetype = isPng ? 'image/png' : isWebp ? 'image/webp' : isJpeg ? 'image/jpeg' : 'image/jpeg';
             await sock.sendMessage(chatId, {
                 image: fileBuffer,
-                mimetype: 'image/jpeg',
+                mimetype,
                 caption: helpMessage,
                 mentions: [sender],
                 contextInfo: channelContext
