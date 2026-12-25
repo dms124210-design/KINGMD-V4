@@ -12,7 +12,7 @@
     "start:fresh": "npm run reset-session && npm start",
     "install:panel": "npm install --legacy-peer-deps",
     "install:force": "npm install --force",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/*.test.js",
     "docker:build": "docker build -t king-md-v4 .",
     "version:show": "node -e \"console.log('\ud83d\udc51 KING MD V4 - v' + require('./lib/version').getVersion())\"",
     "version:bump": "node scripts/bump-version.js --reason=manual",

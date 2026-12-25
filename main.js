@@ -36,6 +36,128 @@ const { autotypingCommand, isAutotypingEnabled, handleAutotypingForMessage, hand
 const { autoreadCommand, isAutoreadEnabled, handleAutoread } = require('./commands/owner/autoread.js');
 const tagAllCommand = require('./commands/group/tagall.js');
 const helpCommand = require('./commands/bot/menu.js');
+const added_bass = require('./commands/audio/bass.js');
+const added_deep = require('./commands/audio/deep.js');
+const added_blown = require('./commands/audio/blown.js');
+const added_earrape = require('./commands/audio/earrape.js');
+const added_fast = require('./commands/audio/fast.js');
+const added_slow = require('./commands/audio/slow.js');
+const added_fat = require('./commands/audio/fat.js');
+const added_squirrel = require('./commands/audio/squirrel.js');
+const added_nightcore = require('./commands/audio/nightcore.js');
+const added_robot = require('./commands/audio/robot.js');
+const added_areverse = require('./commands/audio/areverse.js');
+const added_8d = require('./commands/audio/8d.js');
+const added_echo = require('./commands/audio/echo.js');
+const added_reverb = require('./commands/audio/reverb.js');
+const added_vibrato = require('./commands/audio/vibrato.js');
+const added_tremolo = require('./commands/audio/tremolo.js');
+const added_radio = require('./commands/audio/radio.js');
+const added_alien = require('./commands/audio/alien.js');
+const added_audiofx = require('./commands/audio/audiofx.js');
+const added_tomp3 = require('./commands/audio/tomp3.js');
+const added_qwen = require('./commands/ai/qwen.js');
+const added_allam = require('./commands/ai/allam.js');
+const added_txt2video = require('./commands/ai/txt2video.js');
+const added_imageedit = require('./commands/ai/imageedit.js');
+const added_diffusion = require('./commands/ai/diffusion.js');
+const added_toanime = require('./commands/ai/toanime.js');
+const added_gitstalk = require('./commands/stalk/gitstalk.js');
+const added_npmstalk = require('./commands/stalk/npmstalk.js');
+const added_tgstalk = require('./commands/stalk/tgstalk.js');
+const added_ttstalk = require('./commands/stalk/ttstalk.js');
+const added_xstalk = require('./commands/stalk/xstalk.js');
+const added_thrstalk = require('./commands/stalk/thrstalk.js');
+const added_pinstalk = require('./commands/stalk/pinstalk.js');
+const added_genshin = require('./commands/stalk/genshin.js');
+const added_roast = require('./commands/fun/roast.js');
+const added_iloveyou = require('./commands/fun/iloveyou.js');
+const added_couplepp = require('./commands/fun/couplepp.js');
+const added_coffe = require('./commands/fun/coffe.js');
+const added_quotes = require('./commands/fun/quotes.js');
+const added_joke2 = require('./commands/fun/joke2.js');
+const added_add = require('./commands/group/add.js');
+const added_kickall = require('./commands/group/kickall.js');
+const added_lockgroup = require('./commands/group/lockgroup.js');
+const added_unlockgroup = require('./commands/group/unlockgroup.js');
+const added_grouplink = require('./commands/group/grouplink.js');
+const added_setname = require('./commands/group/setname.js');
+const added_setdesc = require('./commands/group/setdesc.js');
+const added_setgcpp = require('./commands/group/setgcpp.js');
+const added_gcstatus = require('./commands/group/gcstatus.js');
+const added_newgroup = require('./commands/group/newgroup.js');
+const added_leavegc = require('./commands/group/leavegc.js');
+const added_tagadmins = require('./commands/group/tagadmins.js');
+const added_online = require('./commands/group/online.js');
+const added_offline = require('./commands/group/offline.js');
+const added_deletebot = require('./commands/group/deletebot.js');
+const added_readreceipts = require('./commands/group/readreceipts.js');
+const added_onlineusers = require('./commands/group/onlineusers.js');
+const added_onlineadmins = require('./commands/group/onlineadmins.js');
+const added_onlinestats = require('./commands/group/onlinestats.js');
+const added_rules = require('./commands/group/rules.js');
+const addedFolderCommands = Object.freeze(Object.assign(Object.create(null), {
+    'bass': added_bass,
+    'deep': added_deep,
+    'blown': added_blown,
+    'earrape': added_earrape,
+    'fast': added_fast,
+    'slow': added_slow,
+    'fat': added_fat,
+    'squirrel': added_squirrel,
+    'nightcore': added_nightcore,
+    'robot': added_robot,
+    'areverse': added_areverse,
+    '8d': added_8d,
+    'echo': added_echo,
+    'reverb': added_reverb,
+    'vibrato': added_vibrato,
+    'tremolo': added_tremolo,
+    'radio': added_radio,
+    'alien': added_alien,
+    'audiofx': added_audiofx,
+    'tomp3': added_tomp3,
+    'qwen': added_qwen,
+    'allam': added_allam,
+    'txt2video': added_txt2video,
+    'imageedit': added_imageedit,
+    'diffusion': added_diffusion,
+    'toanime': added_toanime,
+    'gitstalk': added_gitstalk,
+    'npmstalk': added_npmstalk,
+    'tgstalk': added_tgstalk,
+    'ttstalk': added_ttstalk,
+    'xstalk': added_xstalk,
+    'thrstalk': added_thrstalk,
+    'pinstalk': added_pinstalk,
+    'genshin': added_genshin,
+    'roast': added_roast,
+    'iloveyou': added_iloveyou,
+    'couplepp': added_couplepp,
+    'coffe': added_coffe,
+    'quotes': added_quotes,
+    'joke2': added_joke2,
+    'add': added_add,
+    'kickall': added_kickall,
+    'lockgroup': added_lockgroup,
+    'unlockgroup': added_unlockgroup,
+    'grouplink': added_grouplink,
+    'setname': added_setname,
+    'setdesc': added_setdesc,
+    'setgcpp': added_setgcpp,
+    'gcstatus': added_gcstatus,
+    'newgroup': added_newgroup,
+    'leavegc': added_leavegc,
+    'tagadmins': added_tagadmins,
+    'online': added_online,
+    'offline': added_offline,
+    'deletebot': added_deletebot,
+    'readreceipts': added_readreceipts,
+    'onlineusers': added_onlineusers,
+    'onlineadmins': added_onlineadmins,
+    'onlinestats': added_onlinestats,
+    'rules': added_rules,
+}));
 const banCommand = require('./commands/owner/ban.js');
 const { promoteCommand } = require('./commands/group/promote.js');
 const { demoteCommand } = require('./commands/group/demote.js');
@@ -66,8 +188,8 @@ const newsCommand = require('./commands/tools/news.js');
 const kickCommand = require('./commands/group/kick.js');
 const simageCommand = require('./commands/converter/simage.js');
 const attpCommand = require('./commands/converter/attp.js');
-const { startHangman, guessLetter } = require('./commands/games/hangman.js');
-const { startTrivia, answerTrivia } = require('./commands/games/trivia.js');
+const { startHangman, guessLetter, hintHangman, giveUpHangman, clearHangmanGame } = require('./commands/games/hangman.js');
+const { startTrivia, answerTrivia, giveUpTrivia, hintTrivia, clearTriviaGame } = require('./commands/games/trivia.js');
 const { complimentCommand } = require('./commands/fun/compliment.js');
 const { insultCommand } = require('./commands/fun/insult.js');
 const { eightBallCommand } = require('./commands/games/eightball.js');
@@ -140,6 +262,7 @@ const urlCommand = require('./commands/downloader/url.js');
 const { handleTranslateCommand } = require('./commands/tools/translate.js');
 const { handleSsCommand } = require('./commands/tools/ss.js');
 const { addCommandReaction, handleAreactCommand } = require('./lib/reactions.js');
+const { installCommandWatermark } = require('./commands/watermark.js');
 const { goodnightCommand } = require('./commands/fun/goodnight.js');
 const { shayariCommand } = require('./commands/fun/shayari.js');
 const { rosedayCommand } = require('./commands/fun/roseday.js');
@@ -160,6 +283,11 @@ const settingsCommand = require('./commands/owner/settings.js');
 const soraCommand = require('./commands/ai/sora.js');
 const { channelCommand } = require('./commands/tools/channel.js');
 const channelReact = require('./commands/tools/channelreact.js');
+const phase1Tools = require('./commands/tools/phase1.js');
+const phase1Games = require('./commands/games/phase1.js');
+const prefixTools = require('./commands/owner/prefix.js');
+const { antivvCommand, handleIncoming: handleAntivvIncoming } = require('./commands/owner/antivv.js');
+const antistatus = require('./commands/group/antistatus.js');
 // Commands present in the command folders and exposed in the menu.
 const pairCommand = require('./commands/owner/pair.js');
 const gifCommand = require('./commands/converter/gif.js');
@@ -177,6 +305,7 @@ async function autoFollowChannels(sock) { return []; }
 const channelInfo = {};
 
 async function handleMessages(sock, messageUpdate, printLog) {
+    let restoreCommandWatermark = null;
     try {
         // autoFollowChannels REMOVED here - this was causing sometimes follow, sometimes not
         const { messages, type } = messageUpdate;
@@ -211,8 +340,18 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 return;
             }
         }
-        const userMessage = (message.message?.conversation?.trim() || message.message?.extendedTextMessage?.text?.trim() || message.message?.imageMessage?.caption?.trim() || message.message?.videoMessage?.caption?.trim() || message.message?.buttonsResponseMessage?.selectedButtonId?.trim() || '').toLowerCase().replace(/\.\s+/g, '.').trim();
-        const rawText = message.message?.conversation?.trim() || message.message?.extendedTextMessage?.text?.trim() || message.message?.imageMessage?.caption?.trim() || message.message?.videoMessage?.caption?.trim() || '';
+        const incomingText = message.message?.conversation?.trim() || message.message?.extendedTextMessage?.text?.trim() || message.message?.imageMessage?.caption?.trim() || message.message?.videoMessage?.caption?.trim() || message.message?.buttonsResponseMessage?.selectedButtonId?.trim() || '';
+        const rawText = prefixTools.normalizeForDispatch(incomingText).trim();
+        if (rawText !== incomingText) {
+            if (typeof message.message.conversation === 'string') message.message.conversation = rawText;
+            else if (message.message.extendedTextMessage?.text) message.message.extendedTextMessage.text = rawText;
+            else if (message.message.imageMessage?.caption) message.message.imageMessage.caption = rawText;
+            else if (message.message.videoMessage?.caption) message.message.videoMessage.caption = rawText;
+            else if (message.message.buttonsResponseMessage?.selectedButtonId) message.message.buttonsResponseMessage.selectedButtonId = rawText;
+        }
+        const userMessage = rawText.toLowerCase().replace(/\.\s+/g, '.').trim();
+        if (await antistatus.handleIncoming(sock, message)) return;
+        await handleAntivvIncoming(sock, message);
         if (userMessage === '.p' || userMessage === '.pong') return;
         if (userMessage.startsWith('.')) { console.log(`📝 Command used in ${isGroup ? 'group' : 'private'}: ${userMessage}`); }
         let isPublic = true;
@@ -253,7 +392,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         if (!isPublic && !isOwnerOrSudoCheck) { return; }
         const adminCommands = ['.mute', '.unmute', '.ban', '.unban', '.promote', '.demote', '.kick', '.tagall', '.tagnotadmin', '.hidetag', '.antilink', '.antitag', '.antibot', '.nobot', '.setgdesc', '.setgname', '.setgpp', '.groupstatus', '.togstatus', '.swgc', '.gstatus', '.gs'];
         const isAdminCommand = adminCommands.some(cmd => userMessage.startsWith(cmd));
-        const ownerCommands = ['.mode', '.autostatus', '.savestatus', '.savesm', '.savest', '.antidelete', '.cleartmp', '.setpp', '.clearsession', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker'];
+        const ownerCommands = ['.mode', '.prefix', '.setprefix', '.delprefix', '.antivv', '.autostatus', '.statusview', '.savestatus', '.savesm', '.savest', '.antidelete', '.cleartmp', '.setpp', '.clearsession', '.areact', '.autoreact', '.autotyping', '.autoread', '.pmblocker'];
         const isOwnerCommand = ownerCommands.some(cmd => userMessage.startsWith(cmd));
         let isSenderAdmin = false; let isBotAdmin = false;
         if (isGroup && isAdminCommand) {
@@ -272,21 +411,28 @@ async function handleMessages(sock, messageUpdate, printLog) {
             try { startTyping(sock, chatId); } catch {}
         }
 
-        switch (true) {
+        restoreCommandWatermark = installCommandWatermark(sock, chatId);
+
+        const missingCommandName = userMessage.slice(1).trim().split(/\s+/)[0].toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(addedFolderCommands, missingCommandName)) {
+            message.__senderIsOwnerOrSudo = senderIsOwnerOrSudo;
+            await addedFolderCommands[missingCommandName](sock, chatId, message, rawText.trim().split(/\s+/).slice(1));
+            commandExecuted = true;
+        } else switch (true) {
             case userMessage === 'password' || userMessage === '.password': { await passwordCommand(sock, chatId, message); commandExecuted = true; break; }
             case userMessage === '.premium': { await premiumCommand(sock, chatId, message, senderId); commandExecuted = true; break; }
             case userMessage.startsWith('.pair '): { const pairNumber = rawText.trim().split(/\s+/).slice(1).join(' '); await pairCommand(sock, chatId, message, pairNumber); commandExecuted = true; break; }
             case userMessage === '.pair': { await pairCommand(sock, chatId, message, ''); commandExecuted = true; break; }
             case userMessage.startsWith('.gif '): { const gifQuery = rawText.trim().split(/\s+/).slice(1).join(' '); await gifCommand(sock, chatId, gifQuery); commandExecuted = true; break; }
             case userMessage === '.gif': { await gifCommand(sock, chatId, ''); commandExecuted = true; break; }
-            case /^\.(setbotpp|setbotname|autoreply|groupprivate|away|schedule|filter|persona|ghost|pollvote|store)(?:\s|$)/i.test(rawText.trim()): {
+            case /^\.(setbotpp|botdp|setbotname|autoreply|groupprivate|away|schedule|filter|persona|ghost|pollvote|chvote|chvote2|store)(?:\s|$)/i.test(rawText.trim()): {
                 const [cmd, ...parts] = rawText.trim().slice(1).split(/\s+/);
-                const handlers = { setbotpp: setbotppCommand, setbotname: setbotppCommand, autoreply: autoreplyCommand, groupprivate: groupprivateCommand, away: awayCommand, schedule: scheduleCommand, filter: filterCommand, persona: personaCommand, ghost: ghostCommand, pollvote: pollvoteCommand, store: storeCommand };
-                if (!['setbotpp','setbotname','autoreply','persona','pollvote','store'].includes(cmd.toLowerCase())) {
+                const handlers = { setbotpp: setbotppCommand, botdp: setbotppCommand, setbotname: setbotppCommand, autoreply: autoreplyCommand, groupprivate: groupprivateCommand, away: awayCommand, schedule: scheduleCommand, filter: filterCommand, persona: personaCommand, ghost: ghostCommand, pollvote: pollvoteCommand, chvote: pollvoteCommand, chvote2: pollvoteCommand, store: storeCommand };
+                if (!['setbotpp','botdp','setbotname','autoreply','persona','pollvote','chvote','chvote2','store'].includes(cmd.toLowerCase())) {
                     const premiumStatus = await premiumCommand.checkPremium(sock, senderId, message);
                     if (!premiumStatus.premium) { await sock.sendMessage(chatId, { text: '👑 This command is available to Premium subscribers only. Use .premium to check your subscription.' }, { quoted: message }); commandExecuted = true; break; }
                 }
-                const addedCommand = ['setbotpp','setbotname','autoreply','persona','pollvote','store'].includes(cmd.toLowerCase());
+                const addedCommand = ['setbotpp','botdp','setbotname','autoreply','persona','pollvote','chvote','chvote2','store'].includes(cmd.toLowerCase());
                 await handlers[cmd.toLowerCase()](sock, chatId, message, addedCommand ? parts : parts.join(' '));
                 commandExecuted = true;
                 break;
@@ -305,6 +451,12 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.delete') || userMessage.startsWith('.del'): await deleteCommand(sock, chatId, message, senderId); break;
             case userMessage.startsWith('.attp'): await attpCommand(sock, chatId, message); break;
             case userMessage === '.settings' || userMessage.startsWith('.settings '): await settingsCommand(sock, chatId, message); commandExecuted = true; break;
+            case userMessage === '.chreact2' || userMessage.startsWith('.chreact2 '): {
+                const parts = rawText.trim().split(/\s+/).slice(1);
+                await channelReact.execute(sock, message, parts, prefixTools.getPrefix(), { isOwnerUser: senderIsOwnerOrSudo });
+                commandExecuted = true;
+                break;
+            }
             case userMessage === '.cr' || userMessage.startsWith('.cr ') || userMessage === '.channelreact' || userMessage.startsWith('.channelreact ') || userMessage === '.chanreact' || userMessage.startsWith('.chanreact ') || userMessage === '.chreact' || userMessage.startsWith('.chreact '): {
                 const parts = rawText.trim().split(/\s+/);
                 const prefix = settings.prefix || '.';
@@ -318,6 +470,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 commandExecuted = true;
                 break;
             }
+            case userMessage === '.prefix' || userMessage.startsWith('.prefix ') || userMessage === '.setprefix' || userMessage.startsWith('.setprefix ') || userMessage === '.delprefix': await prefixTools.prefixCommand(sock, chatId, message); commandExecuted = true; break;
+            case userMessage === '.antivv' || userMessage.startsWith('.antivv '): await antivvCommand(sock, chatId, message); commandExecuted = true; break;
             case userMessage.startsWith('.mode'): if (!message.key.fromMe && !senderIsOwnerOrSudo) { await sock.sendMessage(chatId, { text: 'Only bot owner can use this command!', ...channelInfo }, { quoted: message }); return; } let data; try { data = JSON.parse(fs.readFileSync('./data/messageCount.json')); } catch (error) { console.error('Error reading access mode:', error); await sock.sendMessage(chatId, { text: 'Failed to read bot mode status', ...channelInfo }); return; } const action = userMessage.split(' ')[1]?.toLowerCase(); if (!action) { const currentMode = data.isPublic ? 'public' : 'private'; await sock.sendMessage(chatId, { text: `Current bot mode: *${currentMode}*\n\nUsage: .mode public/private`, ...channelInfo }, { quoted: message }); return; } if (action !== 'public' && action !== 'private') { await sock.sendMessage(chatId, { text: 'Usage: .mode public/private', ...channelInfo }, { quoted: message }); return; } try { data.isPublic = action === 'public'; fs.writeFileSync('./data/messageCount.json', JSON.stringify(data, null, 2)); await sock.sendMessage(chatId, { text: `Bot is now in *${action}* mode`, ...channelInfo }); } catch (error) { console.error('Error updating access mode:', error); await sock.sendMessage(chatId, { text: 'Failed to update bot access mode', ...channelInfo }); } break;
             case userMessage.startsWith('.anticall'): if (!message.key.fromMe && !senderIsOwnerOrSudo) { await sock.sendMessage(chatId, { text: 'Only owner/sudo can use anticall.' }, { quoted: message }); break; } { const args = userMessage.split(' ').slice(1).join(' '); await anticallCommand(sock, chatId, message, args); } break;
             case userMessage.startsWith('.pmblocker'): { const args = userMessage.split(' ').slice(1).join(' '); await pmblockerCommand(sock, chatId, message, args); } commandExecuted = true; break;
@@ -333,15 +487,49 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.joke': await jokeCommand(sock, chatId, message); break;
             case userMessage === '.quote': await quoteCommand(sock, chatId, message); break;
             case userMessage === '.fact': await factCommand(sock, chatId, message, message); break;
+            case /^\.(qrcode|qr|qmaker|calculator|calc|hash|base64|binary|encrypt|decrypt|timestamp|count|reverse|case|palindrome|age|device|fliptext|flip|smallcaps|readmore|cpu)(?:\s|$)/i.test(rawText.trim()): {
+                const toolCommand = rawText.trim().slice(1).split(/\s+/)[0].toLowerCase();
+                await phase1Tools.handleToolCommand(sock, chatId, message, toolCommand, rawText);
+                commandExecuted = true;
+                break;
+            }
             case userMessage.startsWith('.weather'): const city = userMessage.slice(9).trim(); if (city) { await weatherCommand(sock, chatId, message, city); } else { await sock.sendMessage(chatId, { text: 'Please specify a city, e.g., .weather London', ...channelInfo }, { quoted: message }); } break;
             case userMessage === '.news': await newsCommand(sock, chatId); break;
             case userMessage.startsWith('.ttt') || userMessage.startsWith('.tictactoe'): const tttText = userMessage.split(' ').slice(1).join(' '); await tictactoeCommand(sock, chatId, senderId, tttText); break;
             case userMessage.startsWith('.move'): const position = parseInt(userMessage.split(' ')[1]); if (isNaN(position)) { await sock.sendMessage(chatId, { text: 'Please provide a valid position number for Tic-Tac-Toe move.', ...channelInfo }, { quoted: message }); } else { tictactoeMove(sock, chatId, senderId, position); } break;
             case userMessage === '.topmembers': topMembers(sock, chatId, isGroup); break;
-            case userMessage.startsWith('.hangman'): startHangman(sock, chatId); break;
-            case userMessage.startsWith('.guess'): const guessedLetter = userMessage.split(' ')[1]; if (guessedLetter) { guessLetter(sock, chatId, guessedLetter); } else { sock.sendMessage(chatId, { text: 'Please guess a letter using .guess <letter>', ...channelInfo }, { quoted: message }); } break;
-            case userMessage.startsWith('.trivia'): startTrivia(sock, chatId); break;
-            case userMessage.startsWith('.answer'): const answer = userMessage.split(' ').slice(1).join(' '); if (answer) { answerTrivia(sock, chatId, answer); } else { sock.sendMessage(chatId, { text: 'Please provide an answer using .answer <answer>', ...channelInfo }, { quoted: message }); } break;
+            case /^\.(scramble|wordle|riddle|guessflag|guessanime|guessgenshin|guessgame|guesslogo|guesshero|wyr|rps|slots|dice|coin|random|pick)(?:\s|$)/i.test(rawText.trim()): {
+                const gameCommand = rawText.trim().slice(1).split(/\s+/)[0].toLowerCase();
+                await phase1Games.handleGameCommand(sock, chatId, message, gameCommand, rawText);
+                commandExecuted = true;
+                break;
+            }
+            case userMessage.startsWith('.hangman'): phase1Games.clearGame(chatId); clearTriviaGame(chatId); startHangman(sock, chatId); commandExecuted = true; break;
+            case userMessage.startsWith('.guess'): {
+                const guessedText = rawText.trim().replace(/^\.guess\s*/i, '').trim();
+                if (!guessedText) { await sock.sendMessage(chatId, { text: 'Please guess with .guess <letter or answer>.', ...channelInfo }, { quoted: message }); }
+                else if (!await phase1Games.handleGuess(sock, chatId, guessedText)) { guessLetter(sock, chatId, guessedText); }
+                commandExecuted = true;
+                break;
+            }
+            case userMessage === '.hint': {
+                if (!await phase1Games.handleHint(sock, chatId) && !hintTrivia(sock, chatId)) hintHangman(sock, chatId);
+                commandExecuted = true;
+                break;
+            }
+            case userMessage === '.giveup': {
+                if (!await phase1Games.handleGiveUp(sock, chatId) && !giveUpTrivia(sock, chatId)) giveUpHangman(sock, chatId);
+                commandExecuted = true;
+                break;
+            }
+            case userMessage.startsWith('.trivia'): phase1Games.clearGame(chatId); clearHangmanGame(chatId); startTrivia(sock, chatId); commandExecuted = true; break;
+            case userMessage.startsWith('.answer'): {
+                const answer = rawText.trim().replace(/^\.answer\s*/i, '').trim();
+                if (!answer) { await sock.sendMessage(chatId, { text: 'Please provide an answer using .answer <answer>', ...channelInfo }, { quoted: message }); }
+                else if (!await phase1Games.handleAnswer(sock, chatId, answer)) answerTrivia(sock, chatId, answer);
+                commandExecuted = true;
+                break;
+            }
             case userMessage.startsWith('.compliment'): await complimentCommand(sock, chatId, message); break;
             case userMessage.startsWith('.insult'): await insultCommand(sock, chatId, message); break;
             case userMessage.startsWith('.8ball'): const question = userMessage.split(' ').slice(1).join(' '); await eightBallCommand(sock, chatId, question); break;
@@ -358,15 +546,15 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.mention '): { const args = userMessage.split(' ').slice(1).join(' '); const isOwner = message.key.fromMe || senderIsSudo; await mentionToggleCommand(sock, chatId, message, args, isOwner); } break;
             case userMessage === '.setmention': { const isOwner = message.key.fromMe || senderIsSudo; await setMentionCommand(sock, chatId, message, isOwner); } break;
             case userMessage.startsWith('.blur'): const quotedMessage = message.message?.extendedTextMessage?.contextInfo?.quotedMessage; await blurCommand(sock, chatId, message, quotedMessage); break;
-            case userMessage.startsWith('.welcome'): if (isGroup) { if (!isSenderAdmin) { const adminStatus = await isAdmin(sock, chatId, senderId); isSenderAdmin = adminStatus.isSenderAdmin; } if (isSenderAdmin || message.key.fromMe) { await welcomeCommand(sock, chatId, message); } else { await sock.sendMessage(chatId, { text: 'Sorry, only group admins can use this command.', ...channelInfo }, { quoted: message }); } } else { await sock.sendMessage(chatId, { text: 'This command can only be used in groups.', ...channelInfo }, { quoted: message }); } break;
-            case userMessage.startsWith('.goodbye'): if (isGroup) { if (!isSenderAdmin) { const adminStatus = await isAdmin(sock, chatId, senderId); isSenderAdmin = adminStatus.isSenderAdmin; } if (isSenderAdmin || message.key.fromMe) { await goodbyeCommand(sock, chatId, message); } else { await sock.sendMessage(chatId, { text: 'Sorry, only group admins can use this command.', ...channelInfo }, { quoted: message }); } } else { await sock.sendMessage(chatId, { text: 'This command can only be used in groups.', ...channelInfo }, { quoted: message }); } break;
+            case userMessage.startsWith('.welcome') || userMessage.startsWith('.setwelcome'): if (isGroup) { if (!isSenderAdmin) { const adminStatus = await isAdmin(sock, chatId, senderId); isSenderAdmin = adminStatus.isSenderAdmin; } if (isSenderAdmin || message.key.fromMe) { const args = rawText.trim().split(/\s+/).slice(1).join(' '); const match = userMessage.startsWith('.setwelcome') ? (/^(on|off)$/i.test(args) ? args : (/^set\s+/i.test(args) ? args : `set ${args}`)) : undefined; await welcomeCommand(sock, chatId, message, match); } else { await sock.sendMessage(chatId, { text: 'Sorry, only group admins can use this command.', ...channelInfo }, { quoted: message }); } } else { await sock.sendMessage(chatId, { text: 'This command can only be used in groups.', ...channelInfo }, { quoted: message }); } break;
+            case userMessage.startsWith('.goodbye') || userMessage.startsWith('.setgoodbye'): if (isGroup) { if (!isSenderAdmin) { const adminStatus = await isAdmin(sock, chatId, senderId); isSenderAdmin = adminStatus.isSenderAdmin; } if (isSenderAdmin || message.key.fromMe) { const args = rawText.trim().split(/\s+/).slice(1).join(' '); const match = userMessage.startsWith('.setgoodbye') ? (/^(on|off)$/i.test(args) ? args : (/^set\s+/i.test(args) ? args : `set ${args}`)) : undefined; await goodbyeCommand(sock, chatId, message, match); } else { await sock.sendMessage(chatId, { text: 'Sorry, only group admins can use this command.', ...channelInfo }, { quoted: message }); } } else { await sock.sendMessage(chatId, { text: 'This command can only be used in groups.', ...channelInfo }, { quoted: message }); } break;
             case userMessage === '.git': case userMessage === '.github': case userMessage === '.sc': case userMessage === '.script': case userMessage === '.repo': await githubCommand(sock, chatId, message); break;
             case userMessage.startsWith('.antibadword'): if (!isGroup) { await sock.sendMessage(chatId, { text: 'This command can only be used in groups.', ...channelInfo }, { quoted: message }); return; } const adminStatus = await isAdmin(sock, chatId, senderId); isSenderAdmin = adminStatus.isSenderAdmin; isBotAdmin = adminStatus.isBotAdmin; if (!isBotAdmin) { await sock.sendMessage(chatId, { text: '*Bot must be admin to use this feature*', ...channelInfo }, { quoted: message }); return; } await antibadwordCommand(sock, chatId, message, senderId, isSenderAdmin); break;
             case userMessage.startsWith('.chatbot'): if (!isGroup) { await sock.sendMessage(chatId, { text: 'This command can only be used in groups.', ...channelInfo }, { quoted: message }); return; } const chatbotAdminStatus = await isAdmin(sock, chatId, senderId); if (!chatbotAdminStatus.isSenderAdmin && !message.key.fromMe) { await sock.sendMessage(chatId, { text: '*Only admins or bot owner can use this command*', ...channelInfo }, { quoted: message }); return; } const match = userMessage.slice(8).trim(); await handleChatbotCommand(sock, chatId, message, match); break;
             case userMessage.startsWith('.take') || userMessage.startsWith('.steal'): { const isSteal = userMessage.startsWith('.steal'); const sliceLen = isSteal ? 6 : 5; const takeArgs = rawText.slice(sliceLen).trim().split(' '); await takeCommand(sock, chatId, message, takeArgs); } break;
             case userMessage === '.flirt': await flirtCommand(sock, chatId, message); break;
             case userMessage.startsWith('.character'): await characterCommand(sock, chatId, message); break;
-            case userMessage.startsWith('.waste'): await wastedCommand(sock, chatId, message); break;
+            case userMessage.startsWith('.waste') || userMessage.startsWith('.wasted'): await wastedCommand(sock, chatId, message); break;
             case userMessage === '.ship': if (!isGroup) { await sock.sendMessage(chatId, { text: 'This command can only be used in groups!', ...channelInfo }, { quoted: message }); return; } await shipCommand(sock, chatId, message); break;
             case userMessage === '.groupinfo' || userMessage === '.infogp' || userMessage === '.infogrupo': if (!isGroup) { await sock.sendMessage(chatId, { text: 'This command can only be used in groups!', ...channelInfo }, { quoted: message }); return; } await groupInfoCommand(sock, chatId, message); break;
             case userMessage === '.resetlink' || userMessage === '.revoke' || userMessage === '.anularlink': if (!isGroup) { await sock.sendMessage(chatId, { text: 'This command can only be used in groups!', ...channelInfo }, { quoted: message }); return; } await resetlinkCommand(sock, chatId, senderId); break;
@@ -377,7 +565,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.vv': await viewOnceCommand(sock, chatId, message); break;
             case userMessage === '.vv2': await vv2Command(sock, chatId, message, senderId); break;
             case userMessage === '.clearsession' || userMessage === '.clearsesi': await clearSessionCommand(sock, chatId, message); break;
+            case userMessage.startsWith('.statusview'): await autoStatusCommand(sock, chatId, message, ['view', ...userMessage.split(' ').slice(1)]); commandExecuted = true; break;
             case userMessage.startsWith('.autostatus'): const autoStatusArgs = userMessage.split(' ').slice(1); await autoStatusCommand(sock, chatId, message, autoStatusArgs); break;
+            case userMessage === '.antistatus' || userMessage.startsWith('.antistatus '): await antistatus.antistatusCommand(sock, chatId, message, senderId); commandExecuted = true; break;
             case userMessage.startsWith('.savestatus') || userMessage.startsWith('.savesm') || userMessage.startsWith('.savest'): await savestatusCommand(sock, chatId, message, senderId); break;
             case userMessage.startsWith('.groupstatus') || userMessage.startsWith('.togstatus') || userMessage.startsWith('.swgc') || userMessage.startsWith('.gstatus') || userMessage === '.gs' || userMessage.startsWith('.gs '): await groupstatusCommand(sock, chatId, message, senderId); break;
             case userMessage.startsWith('.simp'): await simpCommand(sock, chatId, message); break;
@@ -417,7 +607,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.video') || userMessage.startsWith('.ytmp4'): await videoCommand(sock, chatId, message); break;
             case userMessage.startsWith('.tiktok') || userMessage.startsWith('.tt'): await tiktokCommand(sock, chatId, message); break;
             case userMessage === '.ai' || userMessage.startsWith('.ai ') || userMessage.startsWith('.gpt') || userMessage.startsWith('.gemini'): await aiCommand(sock, chatId, message); break;
-            case userMessage.startsWith('.translate') || userMessage.startsWith('.trt'): const commandLength = userMessage.startsWith('.translate') ? 10 : 4; await handleTranslateCommand(sock, chatId, message, userMessage.slice(commandLength)); return;
+            case userMessage.startsWith('.translate') || userMessage.startsWith('.trt') || userMessage.startsWith('.tr ' ) || userMessage === '.tr': const commandLength = userMessage.startsWith('.translate') ? 10 : (userMessage.startsWith('.tr') ? 3 : 4); await handleTranslateCommand(sock, chatId, message, userMessage.slice(commandLength)); return;
             case userMessage.startsWith('.ss') || userMessage.startsWith('.ssweb') || userMessage.startsWith('.screenshot'): const ssCommandLength = userMessage.startsWith('.screenshot') ? 11 : (userMessage.startsWith('.ssweb') ? 6 : 3); await handleSsCommand(sock, chatId, message, userMessage.slice(ssCommandLength).trim()); break;
             case userMessage.startsWith('.areact') || userMessage.startsWith('.autoreact') || userMessage.startsWith('.autoreaction'): await handleAreactCommand(sock, chatId, message, isOwnerOrSudoCheck); break;
             case userMessage.startsWith('.sudo'): await sudoCommand(sock, chatId, message); break;
@@ -451,7 +641,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.korea': await piesAlias(sock, chatId, message, 'korea'); commandExecuted = true; break;
             case userMessage === '.india': await piesAlias(sock, chatId, message, 'india'); commandExecuted = true; break;
             case userMessage === '.malaysia': await piesAlias(sock, chatId, message, 'malaysia'); commandExecuted = true; break;
-            case userMessage === '.thailand': await piesAlias(sock, chatId, message, 'thailand'); commandExecuted = true; break;
+            case userMessage === '.thai': case userMessage === '.thailand': await piesAlias(sock, chatId, message, 'thailand'); commandExecuted = true; break;
             case userMessage.startsWith('.update'): { const parts = rawText.trim().split(/\s+/); const zipArg = parts[1] && parts[1].startsWith('http') ? parts[1] : ''; await updateCommand(sock, chatId, message, zipArg); } commandExecuted = true; break;
             case userMessage.startsWith('.removebg') || userMessage.startsWith('.rmbg') || userMessage.startsWith('.nobg'): await removebgCommand.exec(sock, message, userMessage.split(' ').slice(1)); break;
             case userMessage.startsWith('.remini') || userMessage.startsWith('.enhance') || userMessage.startsWith('.upscale'): await reminiCommand(sock, chatId, message, userMessage.split(' ').slice(1)); break;
@@ -464,6 +654,11 @@ async function handleMessages(sock, messageUpdate, printLog) {
             default: if (isGroup) { if (userMessage) { await handleChatbotResponse(sock, chatId, message, userMessage, senderId); } await handleTagDetection(sock, chatId, message, senderId); await handleMentionDetection(sock, chatId, message); } commandExecuted = false; break;
         }
 
+        if (restoreCommandWatermark) {
+            await restoreCommandWatermark();
+            restoreCommandWatermark = null;
+        }
+
         // ===== FIXED - STOP typing AFTER command, always =====
         if (isAutotypingEnabled()) {
             try { stopTyping(sock, chatId); } catch {}
@@ -472,7 +667,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         async function groupJidCommand(sock, chatId, message) { const groupJid = message.key.remoteJid; if (!groupJid.endsWith('@g.us')) { return await sock.sendMessage(chatId, { text: "❌ This command can only be used in a group." }); } await sock.sendMessage(chatId, { text: `✅ Group JID: ${groupJid}` }, { quoted: message }); }
         if (userMessage.startsWith('.')) { await addCommandReaction(sock, message); }
-    } catch (error) { console.error('❌ Error in message handler:', error.message); if (chatId) { await sock.sendMessage(chatId, { text: '❌ Failed to process command!', ...channelInfo }); } }
+    } catch (error) { if (restoreCommandWatermark) { try { await restoreCommandWatermark(); } catch {} restoreCommandWatermark = null; } console.error('❌ Error in message handler:', error.message); if (chatId) { await sock.sendMessage(chatId, { text: '❌ Failed to process command!', ...channelInfo }); } }
 }
 async function handleGroupParticipantUpdate(sock, update) {
     try {
