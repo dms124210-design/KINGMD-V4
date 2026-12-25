@@ -267,7 +267,7 @@ const aiCommand = require('./commands/ai/ai.js');
 const urlCommand = require('./commands/downloader/url.js');
 const { handleTranslateCommand } = require('./commands/tools/translate.js');
 const { handleSsCommand } = require('./commands/tools/ss.js');
-const { addCommandReaction, handleAreactCommand } = require('./lib/reactions.js');
+const { addCommandReaction, handleAreactCommand } = optional('./lib/reactions.js', { addCommandReaction: async () => {}, handleAreactCommand: async () => {} });
 const { installCommandWatermark } = optional('./commands/watermark.js', { installCommandWatermark: () => null });
 const { goodnightCommand } = require('./commands/fun/goodnight.js');
 const { shayariCommand } = require('./commands/fun/shayari.js');
@@ -676,7 +676,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         async function groupJidCommand(sock, chatId, message) { const groupJid = message.key.remoteJid; if (!groupJid.endsWith('@g.us')) { return await sock.sendMessage(chatId, { text: "❌ This command can only be used in a group." }); } await sock.sendMessage(chatId, { text: `✅ Group JID: ${groupJid}` }, { quoted: message }); }
         if (userMessage.startsWith('.')) { await addCommandReaction(sock, message); }
-    } catch (error) { if (restoreCommandWatermark) { try { await restoreCommandWatermark(); } catch {} restoreCommandWatermark = null; } console.error('❌ Error in message handler:', error.message); if (chatId) { await sock.sendMessage(chatId, { text: '❌ Failed to process command!', ...channelInfo }); } }
+    } catch (error) { if (restoreCommandWatermark) { try { await restoreCommandWatermark(); } catch {} restoreCommandWatermark = null; } console.error('❌ Error in message handler:', error.message); const chatId = message?.key?.remoteJid; if (chatId) { await sock.sendMessage(chatId, { text: '❌ Failed to process command!', ...channelInfo }); } }
 }
 async function handleGroupParticipantUpdate(sock, update) {
     try {
