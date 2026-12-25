@@ -90,40 +90,21 @@ async function passwordCommand(sock, chatId, message) {
   }
 
   try {
-    const file = path.join(process.cwd(), 'data', 'manage-passwords.json');
-    let saved = {};
-    try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) {}
-    let password = String(saved[botNumber] || '').replace(/\s/g, '').trim().toUpperCase();
-
     const panelUrl = String(process.env.KING_MD_PANEL_URL || process.env.PANEL_URL ||
-      settings.panelUrl || 'https://kingmdv4.onrender.com').replace(/\/+$/, '');
-
+      settings.panelUrl || 'https://sonicpro-com.vercel.app').replace(/\/+$/, '');
     const bridgeKey = bridge.PAIR_BRIDGE_KEY || process.env.PAIR_BRIDGE_KEY || '';
-
-    if (/^[A-HJKMNP-Z2-9]{8}$/.test(password) && bridgeKey) {
-      try {
-        const response = await axios.post(panelUrl + '/api/bot/set-password-from-bot', {
-          key: bridgeKey,
-          number: botNumber,
-          password
-        }, { timeout: 12000, headers: { 'Content-Type': 'application/json' } });
-
-        if (response.data?.success && response.data.password) {
-          password = String(response.data.password).replace(/\s/g, '').toUpperCase();
-        }
-      } catch (syncError) {
-        console.error('[password] Website password sync failed:', syncError.message || syncError);
-      }
+    let password = '';
+    if (bridgeKey) {
+      const response = await axios.get(panelUrl + '/api/bot/password', {
+        params: { number: botNumber }, headers: { 'x-pair-bridge-key': bridgeKey }, timeout: 10000
+      });
+      password = String(response.data?.password || '').replace(/\s/g, '').trim().toUpperCase();
     }
 
     if (!/^[A-HJKMNP-Z2-9]{8}$/.test(password)) {
       await sock.sendMessage(chatId, { react: { text: '❌', key: message.key } }).catch(() => {});
       return reply('⚠️ Your Manage-Bot password is not saved yet. Wait for the first connection setup to finish.');
     }
-
-    saved[botNumber] = password;
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(saved, null, 2), { mode: 0o600 });
 
     // 2. REACT WHEN DONE - change 👀 to ✅
     await sock.sendMessage(chatId, { react: { text: '✅', key: message.key } }).catch(() => {});
