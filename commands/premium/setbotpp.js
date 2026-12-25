@@ -31,11 +31,15 @@ async function setbotppCommand(sock,chatId,message,args=[]){
    if(!name)return reply("❌ Use: *.setbotname SONIC PRO*");
    if(name.length>25)return reply("❌ Name too long, maximum 25 letters.");
    try{
-     await sock.updateProfileName(name);
      const number=botNumber(sock);
-     if(number){fs.mkdirSync(nameDir,{recursive:true});fs.writeFileSync(path.join(nameDir,number+".json"),JSON.stringify({name},null,2));}
+     if(!number)return reply("❌ Could not identify this bot number; name was not changed.");
+     fs.mkdirSync(nameDir,{recursive:true});
+     const target=path.join(nameDir,number+".json");
+     const temp=target+"."+process.pid+".tmp";
+     fs.writeFileSync(temp,JSON.stringify({name},null,2),{mode:0o600});
+     fs.renameSync(temp,target);
      await react(sock,chatId,message,"✅");
-     return reply("✅ Bot name changed to: *"+name+"*");
+     return reply("✅ Menu name changed to: *"+name+"*\nℹ️ Your WhatsApp profile name was not changed.");
    }catch(e){
      await react(sock,chatId,message,"❌");
      return reply("❌ Failed: "+e.message);
@@ -48,7 +52,7 @@ async function setbotppCommand(sock,chatId,message,args=[]){
  if(!image){await react(sock,chatId,message,"❌");return reply("📸 Reply to a photo with *.setbotpp*\n✏️ Change name: *.setbotname SONIC PRO*");}
 
  try{
-   await reply("⏳ Changing bot profile picture...");
+   await reply("⏳ Updating the bot menu picture only...");
    const msg=quoted?{
      key:{
        remoteJid:chatId,
@@ -61,11 +65,15 @@ async function setbotppCommand(sock,chatId,message,args=[]){
 
    const buffer=await downloadMediaMessage(msg,"buffer",{},{logger:console,reuploadRequest:sock.updateMediaMessage});
    if(!buffer)return reply("❌ Could not download image.");
-   await sock.updateProfilePicture(sock.user.id,buffer);
    const number=botNumber(sock);
-   if(number){fs.mkdirSync(profileDir,{recursive:true});fs.writeFileSync(path.join(profileDir,number+".jpg"),buffer);}
+   if(!number)return reply("❌ Could not identify this bot number; picture was not changed.");
+   fs.mkdirSync(profileDir,{recursive:true});
+   const target=path.join(profileDir,number+".jpg");
+   const temp=target+"."+process.pid+".tmp";
+   fs.writeFileSync(temp,buffer,{mode:0o600});
+   fs.renameSync(temp,target);
    await react(sock,chatId,message,"✅");
-   return reply("✅ Bot profile picture changed!");
+   return reply("✅ Bot menu picture changed!\nℹ️ Your WhatsApp profile picture was not changed.");
  }catch(e){
    console.error("[setbotpp]",e);
    await react(sock,chatId,message,"❌");
