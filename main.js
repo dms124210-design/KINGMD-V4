@@ -36,6 +36,12 @@ const { autotypingCommand, isAutotypingEnabled, handleAutotypingForMessage, hand
 const { autoreadCommand, isAutoreadEnabled, handleAutoread } = require('./commands/owner/autoread.js');
 const tagAllCommand = require('./commands/group/tagall.js');
 const helpCommand = require('./commands/bot/menu.js');
+// Load a command file only if it has been uploaded, so a missing one can't crash the bot.
+function optional(file, fallback) {
+    if (fs.existsSync(path.join(__dirname, file))) return require(file);
+    console.warn(`⚠️ Command file not found, skipping: ${file}`);
+    return fallback;
+}
 const added_bass = require('./commands/audio/bass.js');
 const added_deep = require('./commands/audio/deep.js');
 const added_blown = require('./commands/audio/blown.js');
@@ -56,47 +62,47 @@ const added_radio = require('./commands/audio/radio.js');
 const added_alien = require('./commands/audio/alien.js');
 const added_audiofx = require('./commands/audio/audiofx.js');
 const added_tomp3 = require('./commands/audio/tomp3.js');
-const added_qwen = require('./commands/ai/qwen.js');
-const added_allam = require('./commands/ai/allam.js');
-const added_txt2video = require('./commands/ai/txt2video.js');
-const added_imageedit = require('./commands/ai/imageedit.js');
-const added_diffusion = require('./commands/ai/diffusion.js');
-const added_toanime = require('./commands/ai/toanime.js');
-const added_gitstalk = require('./commands/stalk/gitstalk.js');
-const added_npmstalk = require('./commands/stalk/npmstalk.js');
-const added_tgstalk = require('./commands/stalk/tgstalk.js');
-const added_ttstalk = require('./commands/stalk/ttstalk.js');
-const added_xstalk = require('./commands/stalk/xstalk.js');
-const added_thrstalk = require('./commands/stalk/thrstalk.js');
-const added_pinstalk = require('./commands/stalk/pinstalk.js');
-const added_genshin = require('./commands/stalk/genshin.js');
-const added_roast = require('./commands/fun/roast.js');
-const added_iloveyou = require('./commands/fun/iloveyou.js');
-const added_couplepp = require('./commands/fun/couplepp.js');
-const added_coffe = require('./commands/fun/coffe.js');
-const added_quotes = require('./commands/fun/quotes.js');
-const added_joke2 = require('./commands/fun/joke2.js');
-const added_add = require('./commands/group/add.js');
-const added_kickall = require('./commands/group/kickall.js');
-const added_lockgroup = require('./commands/group/lockgroup.js');
-const added_unlockgroup = require('./commands/group/unlockgroup.js');
-const added_grouplink = require('./commands/group/grouplink.js');
-const added_setname = require('./commands/group/setname.js');
-const added_setdesc = require('./commands/group/setdesc.js');
-const added_setgcpp = require('./commands/group/setgcpp.js');
-const added_gcstatus = require('./commands/group/gcstatus.js');
-const added_newgroup = require('./commands/group/newgroup.js');
-const added_leavegc = require('./commands/group/leavegc.js');
-const added_tagadmins = require('./commands/group/tagadmins.js');
-const added_online = require('./commands/group/online.js');
-const added_offline = require('./commands/group/offline.js');
-const added_deletebot = require('./commands/group/deletebot.js');
-const added_readreceipts = require('./commands/group/readreceipts.js');
-const added_onlineusers = require('./commands/group/onlineusers.js');
-const added_onlineadmins = require('./commands/group/onlineadmins.js');
-const added_onlinestats = require('./commands/group/onlinestats.js');
-const added_rules = require('./commands/group/rules.js');
-const addedFolderCommands = Object.freeze(Object.assign(Object.create(null), {
+const added_qwen = optional('./commands/ai/qwen.js');
+const added_allam = optional('./commands/ai/allam.js');
+const added_txt2video = optional('./commands/ai/txt2video.js');
+const added_imageedit = optional('./commands/ai/imageedit.js');
+const added_diffusion = optional('./commands/ai/diffusion.js');
+const added_toanime = optional('./commands/ai/toanime.js');
+const added_gitstalk = optional('./commands/stalk/gitstalk.js');
+const added_npmstalk = optional('./commands/stalk/npmstalk.js');
+const added_tgstalk = optional('./commands/stalk/tgstalk.js');
+const added_ttstalk = optional('./commands/stalk/ttstalk.js');
+const added_xstalk = optional('./commands/stalk/xstalk.js');
+const added_thrstalk = optional('./commands/stalk/thrstalk.js');
+const added_pinstalk = optional('./commands/stalk/pinstalk.js');
+const added_genshin = optional('./commands/stalk/genshin.js');
+const added_roast = optional('./commands/fun/roast.js');
+const added_iloveyou = optional('./commands/fun/iloveyou.js');
+const added_couplepp = optional('./commands/fun/couplepp.js');
+const added_coffe = optional('./commands/fun/coffe.js');
+const added_quotes = optional('./commands/fun/quotes.js');
+const added_joke2 = optional('./commands/fun/joke2.js');
+const added_add = optional('./commands/group/add.js');
+const added_kickall = optional('./commands/group/kickall.js');
+const added_lockgroup = optional('./commands/group/lockgroup.js');
+const added_unlockgroup = optional('./commands/group/unlockgroup.js');
+const added_grouplink = optional('./commands/group/grouplink.js');
+const added_setname = optional('./commands/group/setname.js');
+const added_setdesc = optional('./commands/group/setdesc.js');
+const added_setgcpp = optional('./commands/group/setgcpp.js');
+const added_gcstatus = optional('./commands/group/gcstatus.js');
+const added_newgroup = optional('./commands/group/newgroup.js');
+const added_leavegc = optional('./commands/group/leavegc.js');
+const added_tagadmins = optional('./commands/group/tagadmins.js');
+const added_online = optional('./commands/group/online.js');
+const added_offline = optional('./commands/group/offline.js');
+const added_deletebot = optional('./commands/group/deletebot.js');
+const added_readreceipts = optional('./commands/group/readreceipts.js');
+const added_onlineusers = optional('./commands/group/onlineusers.js');
+const added_onlineadmins = optional('./commands/group/onlineadmins.js');
+const added_onlinestats = optional('./commands/group/onlinestats.js');
+const added_rules = optional('./commands/group/rules.js');
+const addedFolderCommands = Object.freeze(Object.assign(Object.create(null), Object.fromEntries(Object.entries({
     'bass': added_bass,
     'deep': added_deep,
     'blown': added_blown,
@@ -157,7 +163,7 @@ const addedFolderCommands = Object.freeze(Object.assign(Object.create(null), {
     'onlineadmins': added_onlineadmins,
     'onlinestats': added_onlinestats,
     'rules': added_rules,
-}));
+}).filter(([, command]) => command))));
 const banCommand = require('./commands/owner/ban.js');
 const { promoteCommand } = require('./commands/group/promote.js');
 const { demoteCommand } = require('./commands/group/demote.js');
@@ -188,8 +194,8 @@ const newsCommand = require('./commands/tools/news.js');
 const kickCommand = require('./commands/group/kick.js');
 const simageCommand = require('./commands/converter/simage.js');
 const attpCommand = require('./commands/converter/attp.js');
-const { startHangman, guessLetter, hintHangman, giveUpHangman, clearHangmanGame } = require('./commands/games/hangman.js');
-const { startTrivia, answerTrivia, giveUpTrivia, hintTrivia, clearTriviaGame } = require('./commands/games/trivia.js');
+const { startHangman, guessLetter, hintHangman = () => false, giveUpHangman = () => false, clearHangmanGame = () => {} } = require('./commands/games/hangman.js');
+const { startTrivia, answerTrivia, giveUpTrivia = () => false, hintTrivia = () => false, clearTriviaGame = () => {} } = require('./commands/games/trivia.js');
 const { complimentCommand } = require('./commands/fun/compliment.js');
 const { insultCommand } = require('./commands/fun/insult.js');
 const { eightBallCommand } = require('./commands/games/eightball.js');
@@ -262,7 +268,7 @@ const urlCommand = require('./commands/downloader/url.js');
 const { handleTranslateCommand } = require('./commands/tools/translate.js');
 const { handleSsCommand } = require('./commands/tools/ss.js');
 const { addCommandReaction, handleAreactCommand } = require('./lib/reactions.js');
-const { installCommandWatermark } = require('./commands/watermark.js');
+const { installCommandWatermark } = optional('./commands/watermark.js', { installCommandWatermark: () => null });
 const { goodnightCommand } = require('./commands/fun/goodnight.js');
 const { shayariCommand } = require('./commands/fun/shayari.js');
 const { rosedayCommand } = require('./commands/fun/roseday.js');
@@ -283,11 +289,14 @@ const settingsCommand = require('./commands/owner/settings.js');
 const soraCommand = require('./commands/ai/sora.js');
 const { channelCommand } = require('./commands/tools/channel.js');
 const channelReact = require('./commands/tools/channelreact.js');
-const phase1Tools = require('./commands/tools/phase1.js');
-const phase1Games = require('./commands/games/phase1.js');
+const phase1Tools = optional('./commands/tools/phase1.js', {});
+const phase1Games = optional('./commands/games/phase1.js', {
+    clearGame() {}, handleGuess: async () => false, handleHint: async () => false,
+    handleGiveUp: async () => false, handleAnswer: async () => false,
+});
 const prefixTools = require('./commands/owner/prefix.js');
 const { antivvCommand, handleIncoming: handleAntivvIncoming } = require('./commands/owner/antivv.js');
-const antistatus = require('./commands/group/antistatus.js');
+const antistatus = optional('./commands/group/antistatus.js', { handleIncoming: async () => false });
 // Commands present in the command folders and exposed in the menu.
 const pairCommand = require('./commands/owner/pair.js');
 const gifCommand = require('./commands/converter/gif.js');
@@ -487,7 +496,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.joke': await jokeCommand(sock, chatId, message); break;
             case userMessage === '.quote': await quoteCommand(sock, chatId, message); break;
             case userMessage === '.fact': await factCommand(sock, chatId, message, message); break;
-            case /^\.(qrcode|qr|qmaker|calculator|calc|hash|base64|binary|encrypt|decrypt|timestamp|count|reverse|case|palindrome|age|device|fliptext|flip|smallcaps|readmore|cpu)(?:\s|$)/i.test(rawText.trim()): {
+            case !!phase1Tools.handleToolCommand && /^\.(qrcode|qr|qmaker|calculator|calc|hash|base64|binary|encrypt|decrypt|timestamp|count|reverse|case|palindrome|age|device|fliptext|flip|smallcaps|readmore|cpu)(?:\s|$)/i.test(rawText.trim()): {
                 const toolCommand = rawText.trim().slice(1).split(/\s+/)[0].toLowerCase();
                 await phase1Tools.handleToolCommand(sock, chatId, message, toolCommand, rawText);
                 commandExecuted = true;
@@ -498,7 +507,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.ttt') || userMessage.startsWith('.tictactoe'): const tttText = userMessage.split(' ').slice(1).join(' '); await tictactoeCommand(sock, chatId, senderId, tttText); break;
             case userMessage.startsWith('.move'): const position = parseInt(userMessage.split(' ')[1]); if (isNaN(position)) { await sock.sendMessage(chatId, { text: 'Please provide a valid position number for Tic-Tac-Toe move.', ...channelInfo }, { quoted: message }); } else { tictactoeMove(sock, chatId, senderId, position); } break;
             case userMessage === '.topmembers': topMembers(sock, chatId, isGroup); break;
-            case /^\.(scramble|wordle|riddle|guessflag|guessanime|guessgenshin|guessgame|guesslogo|guesshero|wyr|rps|slots|dice|coin|random|pick)(?:\s|$)/i.test(rawText.trim()): {
+            case !!phase1Games.handleGameCommand && /^\.(scramble|wordle|riddle|guessflag|guessanime|guessgenshin|guessgame|guesslogo|guesshero|wyr|rps|slots|dice|coin|random|pick)(?:\s|$)/i.test(rawText.trim()): {
                 const gameCommand = rawText.trim().slice(1).split(/\s+/)[0].toLowerCase();
                 await phase1Games.handleGameCommand(sock, chatId, message, gameCommand, rawText);
                 commandExecuted = true;
@@ -567,7 +576,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.clearsession' || userMessage === '.clearsesi': await clearSessionCommand(sock, chatId, message); break;
             case userMessage.startsWith('.statusview'): await autoStatusCommand(sock, chatId, message, ['view', ...userMessage.split(' ').slice(1)]); commandExecuted = true; break;
             case userMessage.startsWith('.autostatus'): const autoStatusArgs = userMessage.split(' ').slice(1); await autoStatusCommand(sock, chatId, message, autoStatusArgs); break;
-            case userMessage === '.antistatus' || userMessage.startsWith('.antistatus '): await antistatus.antistatusCommand(sock, chatId, message, senderId); commandExecuted = true; break;
+            case !!antistatus.antistatusCommand && (userMessage === '.antistatus' || userMessage.startsWith('.antistatus ')): await antistatus.antistatusCommand(sock, chatId, message, senderId); commandExecuted = true; break;
             case userMessage.startsWith('.savestatus') || userMessage.startsWith('.savesm') || userMessage.startsWith('.savest'): await savestatusCommand(sock, chatId, message, senderId); break;
             case userMessage.startsWith('.groupstatus') || userMessage.startsWith('.togstatus') || userMessage.startsWith('.swgc') || userMessage.startsWith('.gstatus') || userMessage === '.gs' || userMessage.startsWith('.gs '): await groupstatusCommand(sock, chatId, message, senderId); break;
             case userMessage.startsWith('.simp'): await simpCommand(sock, chatId, message); break;
