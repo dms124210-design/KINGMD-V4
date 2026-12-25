@@ -45,6 +45,7 @@ const welcomeSending=new Set();
 function readJsonMap(file){try{const v=JSON.parse(fs.readFileSync(file,'utf8'));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return{}}}
 function writeJsonMap(file,value){fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600});fs.renameSync(tmp,file)}
 let managePasswords=readJsonMap(MANAGE_PASSWORD_FILE);
+let welcomeSent=readJsonMap(WELCOME_SENT_FILE);
 const MANAGE_SETTINGS_FILE=path.join(__dirname,'data','managebot-settings.json');
 let manageSettings=readJsonMap(MANAGE_SETTINGS_FILE);
 function cleanManageSettings(value){
