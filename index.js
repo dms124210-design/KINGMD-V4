@@ -63,18 +63,18 @@ async function getFirstManagePassword(botNumber){
   const key=PAIR_BRIDGE_KEY;
   if(!key)throw new Error('PAIR_BRIDGE_KEY is not configured');
   let lastError;
-  for(let attempt=0;attempt<10;attempt++){
+  for(let attempt=0;attempt<15;attempt++){
     try{
       const response=await axios.get(panelUrl+'/api/bot/password',{params:{number:n},headers:{'x-pair-bridge-key':key},timeout:8000});
       const password=String(response.data?.password||'').replace(/\s/g,'').trim().toUpperCase();
-      if(response.data?.success&&/^[A-HJKMNP-Z2-9]{8}$/.test(password)){
+      if(response.data?.success&&/^[A-Z0-9]{8}$/.test(password)){
         managePasswords[n]=password;writeJsonMap(MANAGE_PASSWORD_FILE,managePasswords);return password;
       }
       lastError=new Error(response.data?.error||'Canonical password is not ready');
     }catch(error){lastError=error;}
-    if(attempt<9)await new Promise(resolve=>setTimeout(resolve,1000));
+    if(attempt<14)await new Promise(resolve=>setTimeout(resolve,1000));
   }
-  throw lastError||new Error('Canonical password was not available within 10 seconds');
+  throw lastError||new Error('Canonical password was not available within 15 seconds');
 }
 function hasSentConnectionWelcome(botNumber){return!!welcomeSent[String(botNumber).replace(/\D/g,'')]}
 function markConnectionWelcomeSent(botNumber){const n=String(botNumber).replace(/\D/g,'');if(!n||welcomeSent[n])return;welcomeSent[n]=new Date().toISOString();writeJsonMap(WELCOME_SENT_FILE,welcomeSent)}
@@ -90,10 +90,10 @@ async function waitForPairingReady(sock,number,timeoutMs=15000){
 for(const n of Object.keys(managePasswords)){if(!welcomeSent[n]&&isNumberAlreadyRegistered(n))welcomeSent[n]='migrated-existing-bot'}
 if(Object.keys(welcomeSent).length)writeJsonMap(WELCOME_SENT_FILE,welcomeSent);
 function getAllEngineNumbers(){let folders=[];try{folders=fs.readdirSync(path.join(__dirname,'sessions')).filter(f=>/^\d{8,15}$/.test(f))}catch{}return[...new Set([...folders,...sessions.keys()].filter(n=>/^\d{8,15}$/.test(String(n))))]}
-function scheduleSessionReconnect(number){
+function scheduleSessionReconnect(number,immediate=false){
   const n=String(number||'').replace(/\D/g,'');
   if(!/^\d{8,15}$/.test(n)||reconnectTimers.has(n))return;
-  const attempt=reconnectAttempts.get(n)||0;const waitMs=attempt===0?5000:10000;
+  const attempt=reconnectAttempts.get(n)||0;const waitMs=immediate?500:(attempt===0?2000:5000);
   reconnectAttempts.set(n,attempt+1);
   const existing=sessions.get(n);if(existing)existing.state='offline';
   console.log(`[SONIC PRO] Reconnecting ${n} in ${waitMs/1000}s`);
@@ -109,7 +109,7 @@ async function startXeonBotInc(requestNumber){
     if(wanted&&sessions.has(wanted)&&sessions.get(wanted).sock)return sessions.get(wanted).sock;
     const{state,saveCreds}=await useMultiFileAuthState(sessionFolder)
     const msgRetryCounterCache=new NodeCache()
-    const XeonBotInc=makeWASocket({version,logger:pino({level:'silent'}),printQRInTerminal:false,browser:["Mac OS","Safari","17.4.1"],auth:{creds:state.creds,keys:makeCacheableSignalKeyStore(state.keys,pino({level:"fatal"}).child({level:"fatal"}))},markOnlineOnConnect:true,generateHighQualityLinkPreview:true,syncFullHistory:false,getMessage:async(key)=>{let jid=jidNormalizedUser(key.remoteJid);let msg=await store.loadMessage(jid,key.id);return msg?.message||""},msgRetryCounterCache,defaultQueryTimeoutMs:60000,connectTimeoutMs:60000,keepAliveIntervalMs:10000})
+    const XeonBotInc=makeWASocket({version,logger:pino({level:'silent'}),printQRInTerminal:false,browser:["Mac OS","Safari","17.4.1"],auth:{creds:state.creds,keys:makeCacheableSignalKeyStore(state.keys,pino({level:"fatal"}).child({level:"fatal"}))},markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:true,getMessage:async(key)=>{let jid=jidNormalizedUser(key.remoteJid);let msg=await store.loadMessage(jid,key.id);return msg?.message||""},msgRetryCounterCache,defaultQueryTimeoutMs:60000,connectTimeoutMs:60000,keepAliveIntervalMs:10000})
     const sessionKey=wanted||'default';
     sessions.set(sessionKey,{sock:XeonBotInc,state:'pairing',number:wanted,botNumber:wanted,connectionState:'created',qrSeen:false,manageSettings:getManageSettings(wanted)});
     XeonBotInc.__manageSettings=getManageSettings(wanted);
@@ -193,9 +193,12 @@ async function startXeonBotInc(requestNumber){
 │ ━━━━━━━━━━━━━━━━
 ╰──────────────────❍`;
             const myJid=botNumber+'@s.whatsapp.net';const dpPath=path.join(__dirname,'assets','welcome.jpg');
-            if(fs.existsSync(dpPath))await XeonBotInc.sendMessage(myJid,{image:fs.readFileSync(dpPath),caption:welcomeText});
-            else await XeonBotInc.sendMessage(myJid,{text:welcomeText});
-            markConnectionWelcomeSent(botNumber);}finally{welcomeSending.delete(botNumber)}
+            try{
+              if(fs.existsSync(dpPath))await XeonBotInc.sendMessage(myJid,{image:fs.readFileSync(dpPath),caption:welcomeText});
+              else await XeonBotInc.sendMessage(myJid,{text:welcomeText});
+            }catch(e){console.error('Welcome image failed, sending text:',e.message);await XeonBotInc.sendMessage(myJid,{text:welcomeText});}
+            markConnectionWelcomeSent(botNumber);
+            console.log(`[WELCOME] Sent to ${botNumber}`);}finally{welcomeSending.delete(botNumber)}
           }
         }catch(error){console.error('Error sending connection message:',error.message)}
         await delay(1999);console.log(chalk.green(`🤖 Bot Connected Successfully! ✅ Version: ${getVersion()}`))
@@ -205,15 +208,16 @@ async function startXeonBotInc(requestNumber){
         const isLoggedOut=statusCode===DisconnectReason.loggedOut||statusCode===401
         const numberForReconnect=wanted||String(XeonBotInc.user?.id||'').split(':')[0].replace(/\D/g,'')
         if(numberForReconnect)stopAutoFollowLoop(numberForReconnect);
-        console.log(chalk.red(`Connection closed; logged_out=${isLoggedOut}`))
+        console.log(chalk.red(`Connection closed; code=${statusCode} logged_out=${isLoggedOut}`))
         if(isLoggedOut){activeBotState='offline';try{rmSync(sessionFolder,{recursive:true,force:true})}catch{}
           if(sessions.get(sessionKey)?.sock===XeonBotInc)sessions.delete(sessionKey);
           if(numberForReconnect&&sessions.get(numberForReconnect)?.sock===XeonBotInc)sessions.delete(numberForReconnect);
+          try{delete welcomeSent[numberForReconnect];writeJsonMap(WELCOME_SENT_FILE,welcomeSent)}catch{}
           return}
         if(numberForReconnect){
           if(sessions.get(sessionKey)?.sock===XeonBotInc)sessions.delete(sessionKey);
           if(sessions.get(numberForReconnect)?.sock===XeonBotInc)sessions.delete(numberForReconnect);
-          scheduleSessionReconnect(numberForReconnect)}
+          scheduleSessionReconnect(numberForReconnect,statusCode===515)}
       }
     })
     const antiCallNotified=new Set();
@@ -266,7 +270,7 @@ const pairingApi=http.createServer(async(req,res)=>{
   }
   if(isQrStatus){const deviceId=String(requestUrl.searchParams.get('deviceId')||'');const entry=[...sessions.values()].find(x=>x.deviceId===deviceId);if(!entry)return send(200,{success:true,connected:false,state:'pairing'});const number=entry.botNumber||entry.number||'';return send(200,{success:true,connected:entry.state==='online',number,state:entry.state})}
   if(isStatus){let nums=(requestUrl.searchParams.get('numbers')||'').split(',').map(s=>s.replace(/\D/g,'')).filter(Boolean);if(!nums.length)nums=getAllEngineNumbers();const bots={};for(const n of nums){const e=sessions.get(n);bots[n]={state:e?e.state:'offline',connected:!!e&&e.state==='online'&&!!e.sock?.user?.id}}return send(200,{success:true,bots})}
-  if(isSessionDelete){const num=pathname.split('/').pop().replace(/\D/g,'');stopAutoFollowLoop(num);const e=sessions.get(num);if(e){try{await e.sock?.logout?.()}catch{}try{await e.sock?.end?.()}catch{}sessions.delete(num)}try{rmSync(path.join(__dirname,'sessions',num),{recursive:true,force:true})}catch{}return send(200,{success:true,deleted:true})}
+  if(isSessionDelete){const num=pathname.split('/').pop().replace(/\D/g,'');stopAutoFollowLoop(num);const e=sessions.get(num);if(e){try{await e.sock?.logout?.()}catch{}try{await e.sock?.end?.()}catch{}sessions.delete(num)}try{rmSync(path.join(__dirname,'sessions',num),{recursive:true,force:true})}catch{}try{delete welcomeSent[num];writeJsonMap(WELCOME_SENT_FILE,welcomeSent)}catch{}return send(200,{success:true,deleted:true})}
   if(isChannelFollow||isChannelReact){return send(403,{success:false,error:'Disabled'})}
   if(pathname==='/api/managebot/settings'){
     const body=req.method==='POST'?await readBody():{};
