@@ -468,7 +468,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
             case userMessage === '.cr' || userMessage.startsWith('.cr ') || userMessage === '.channelreact' || userMessage.startsWith('.channelreact ') || userMessage === '.chanreact' || userMessage.startsWith('.chanreact ') || userMessage === '.chreact' || userMessage.startsWith('.chreact '): {
                 const parts = rawText.trim().split(/\s+/);
-                const prefix = settings.prefix || '.';
+                const prefix = (sock.__manageSettings && Array.isArray(sock.__manageSettings.prefix) && sock.__manageSettings.prefix[0]) || settings.prefix || '.';
                 const premiumStatus = await premiumCommand.checkPremium(sock, senderId, message);
                 if (!premiumStatus.premium) {
                     await sock.sendMessage(chatId, { text: '👑 .chreact is available to SONIC PRO V4 Premium subscribers only. Use .premium to check your subscription.' }, { quoted: message });

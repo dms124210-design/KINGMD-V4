@@ -48,6 +48,29 @@ function writeJsonMap(file,value){fs.mkdirSync(path.dirname(file),{recursive:tru
 let managePasswords=readJsonMap(MANAGE_PASSWORD_FILE);let managePasswordsChanged=false;
 for(const[number,value]of Object.entries(managePasswords)){const cleaned=String(value||'').replace(/\s/g,'').trim().toUpperCase();if(cleaned!==value){managePasswords[number]=cleaned;managePasswordsChanged=true}}
 if(managePasswordsChanged)writeJsonMap(MANAGE_PASSWORD_FILE,managePasswords);
+const MANAGE_SETTINGS_FILE=path.join(__dirname,'data','managebot-settings.json');
+let manageSettings=readJsonMap(MANAGE_SETTINGS_FILE);
+function cleanManageSettings(value){
+  const s=value&&typeof value==='object'&&!Array.isArray(value)?value:{};
+  const features=s.features&&typeof s.features==='object'&&!Array.isArray(s.features)?s.features:{};
+  const owner=s.owner&&typeof s.owner==='object'&&!Array.isArray(s.owner)?s.owner:{};
+  const prefixes=(Array.isArray(s.prefix)?s.prefix:[s.prefix||'.']).map(x=>String(x||'')).filter(x=>/^[^A-Za-z0-9\s"'`]$/.test(x)).slice(0,8).filter((x,i,a)=>a.indexOf(x)===i);
+  return {
+    mode:['public','private'].includes(String(s.mode))?String(s.mode):'public',
+    prefix:prefixes.length?prefixes:['.'],
+    features:Object.fromEntries(Object.entries(features).slice(0,80).map(([k,v])=>[String(k).slice(0,40),!!v])),
+    owner:{botName:String(owner.botName||'').slice(0,80),ownerName:String(owner.ownerName||'').slice(0,120),channelLink:String(owner.channelLink||'').slice(0,500)},
+    statusReactEmoji:String(s.statusReactEmoji||'❤️').slice(0,16),
+    groupPrivate:!!s.groupPrivate,groupAllow:Array.isArray(s.groupAllow)?s.groupAllow.map(x=>String(x).replace(/[^a-z0-9]/gi,'').slice(0,30)).filter(Boolean).slice(0,60):[],
+    useOwnName:!!s.useOwnName,hideWatermark:!!s.hideWatermark,hideHeader:!!s.hideHeader,ghostMode:!!s.ghostMode,
+    channelReact:!!s.channelReact,pollVote:!!s.pollVote,
+    autotyping:!!s.autotyping,autorecording:!!s.autorecording,anticall:!!s.anticall,antidelete:!!s.antidelete,
+    autostatusview:!!s.autostatusview,autostatusreact:!!s.autostatusreact,autoreact:!!s.autoreact,menutag:!!s.menutag,infotip:!!s.infotip,
+    updatedAt:new Date().toISOString()
+  };
+}
+function getManageSettings(number){const n=String(number||'').replace(/\D/g,'');return cleanManageSettings(manageSettings[n]||{});}
+function saveManageSettings(){writeJsonMap(MANAGE_SETTINGS_FILE,manageSettings);}
 let welcomeSent=readJsonMap(WELCOME_SENT_FILE);
 async function syncManagePasswordToPanel(botNumber,candidatePassword){
   const panelUrl=String(process.env.KING_MD_PANEL_URL||process.env.PANEL_URL||settings.panelUrl||bridgeConfig.PAIR_SITE_ORIGIN||'').replace(/\/+$/,'');
@@ -92,7 +115,8 @@ async function startXeonBotInc(requestNumber){
     const msgRetryCounterCache=new NodeCache()
     const XeonBotInc=makeWASocket({version,logger:pino({level:'silent'}),printQRInTerminal:false,browser:["Mac OS","Safari","17.4.1"],auth:{creds:state.creds,keys:makeCacheableSignalKeyStore(state.keys,pino({level:"fatal"}).child({level:"fatal"}))},markOnlineOnConnect:true,generateHighQualityLinkPreview:true,syncFullHistory:false,getMessage:async(key)=>{let jid=jidNormalizedUser(key.remoteJid);let msg=await store.loadMessage(jid,key.id);return msg?.message||""},msgRetryCounterCache,defaultQueryTimeoutMs:60000,connectTimeoutMs:60000,keepAliveIntervalMs:10000})
     const sessionKey=wanted||'default';
-    sessions.set(sessionKey,{sock:XeonBotInc,state:'pairing',number:wanted,botNumber:wanted});
+    sessions.set(sessionKey,{sock:XeonBotInc,state:'pairing',number:wanted,botNumber:wanted,manageSettings:getManageSettings(wanted)});
+    XeonBotInc.__manageSettings=getManageSettings(wanted);
     activeSocket=XeonBotInc;if(wanted)activeBotNumber=wanted;
     XeonBotInc.ev.on('creds.update',saveCreds);store.bind(XeonBotInc.ev)
     XeonBotInc.ev.on('messages.upsert',async chatUpdate=>{
@@ -247,6 +271,16 @@ const pairingApi=http.createServer(async(req,res)=>{
   if(isStatus){let nums=(requestUrl.searchParams.get('numbers')||'').split(',').map(s=>s.replace(/\D/g,'')).filter(Boolean);if(!nums.length)nums=getAllEngineNumbers();const bots={};for(const n of nums){const e=sessions.get(n);bots[n]={state:e?e.state:'offline',connected:!!e&&e.state==='online'&&!!e.sock?.user?.id}}return send(200,{success:true,bots})}
   if(isSessionDelete){const num=pathname.split('/').pop().replace(/\D/g,'');stopAutoFollowLoop(num);const e=sessions.get(num);if(e){try{await e.sock?.logout?.()}catch{}try{await e.sock?.end?.()}catch{}sessions.delete(num)}try{rmSync(path.join(__dirname,'sessions',num),{recursive:true,force:true})}catch{}return send(200,{success:true,deleted:true})}
   if(isChannelFollow||isChannelReact){return send(403,{success:false,error:'Disabled'})}
+  if(pathname==='/api/managebot/settings'){
+    const body=req.method==='POST'?await readBody():{};
+    const number=String(body.number||requestUrl.searchParams.get('number')||'').replace(/\D/g,'');
+    if(!/^\d{8,15}$/.test(number))return send(400,{success:false,error:'Valid bot number required.'});
+    if(req.method==='POST'){
+      manageSettings[number]=cleanManageSettings(body.settings||{}); saveManageSettings();
+      const entry=sessions.get(number); if(entry){entry.manageSettings=manageSettings[number];if(entry.sock)entry.sock.__manageSettings=manageSettings[number]}
+    }
+    return send(200,{success:true,number,settings:getManageSettings(number)});
+  }
   if(isManage)return send(200,{success:true,message:'Manage login is handled on website.'});
   if(isPairPost||isPairGet){
     let number='';if(isPairPost){const body=await readBody();number=String(body.phoneNumber||body.number||'').replace(/\D/g,'')}else number=(requestUrl.searchParams.get('number')||'').replace(/\D/g,'');
