@@ -39,15 +39,12 @@ global.botname = "SONIC PRO "; global.themeemoji = "•"
 function startAutoFollowLoop(sock) {}
 function stopAutoFollowLoop(botNumber) {}
 
-function generateGoodPassword(){const chars='ABCDEFGHJKMNPQRSTUVWXYZ23456789';const pick=n=>Array.from({length:n},()=>chars[crypto.randomInt(chars.length)]).join('');return pick(8)}
 const MANAGE_PASSWORD_FILE=path.join(__dirname,'data','manage-passwords.json');
 const WELCOME_SENT_FILE=path.join(__dirname,'data','manage-welcome-sent.json');
 const welcomeSending=new Set();
 function readJsonMap(file){try{const v=JSON.parse(fs.readFileSync(file,'utf8'));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return{}}}
 function writeJsonMap(file,value){fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600});fs.renameSync(tmp,file)}
-let managePasswords=readJsonMap(MANAGE_PASSWORD_FILE);let managePasswordsChanged=false;
-for(const[number,value]of Object.entries(managePasswords)){const cleaned=String(value||'').replace(/\s/g,'').trim().toUpperCase();if(cleaned!==value){managePasswords[number]=cleaned;managePasswordsChanged=true}}
-if(managePasswordsChanged)writeJsonMap(MANAGE_PASSWORD_FILE,managePasswords);
+let managePasswords=readJsonMap(MANAGE_PASSWORD_FILE);
 const MANAGE_SETTINGS_FILE=path.join(__dirname,'data','managebot-settings.json');
 let manageSettings=readJsonMap(MANAGE_SETTINGS_FILE);
 function cleanManageSettings(value){
@@ -55,42 +52,40 @@ function cleanManageSettings(value){
   const features=s.features&&typeof s.features==='object'&&!Array.isArray(s.features)?s.features:{};
   const owner=s.owner&&typeof s.owner==='object'&&!Array.isArray(s.owner)?s.owner:{};
   const prefixes=(Array.isArray(s.prefix)?s.prefix:[s.prefix||'.']).map(x=>String(x||'')).filter(x=>/^[^A-Za-z0-9\s"'`]$/.test(x)).slice(0,8).filter((x,i,a)=>a.indexOf(x)===i);
-  return {
-    mode:['public','private'].includes(String(s.mode))?String(s.mode):'public',
-    prefix:prefixes.length?prefixes:['.'],
-    features:Object.fromEntries(Object.entries(features).slice(0,80).map(([k,v])=>[String(k).slice(0,40),!!v])),
-    owner:{botName:String(owner.botName||'').slice(0,80),ownerName:String(owner.ownerName||'').slice(0,120),channelLink:String(owner.channelLink||'').slice(0,500)},
-    statusReactEmoji:String(s.statusReactEmoji||'❤️').slice(0,16),
-    groupPrivate:!!s.groupPrivate,groupAllow:Array.isArray(s.groupAllow)?s.groupAllow.map(x=>String(x).replace(/[^a-z0-9]/gi,'').slice(0,30)).filter(Boolean).slice(0,60):[],
-    useOwnName:!!s.useOwnName,hideWatermark:!!s.hideWatermark,hideHeader:!!s.hideHeader,ghostMode:!!s.ghostMode,
-    channelReact:!!s.channelReact,pollVote:!!s.pollVote,
-    autotyping:!!s.autotyping,autorecording:!!s.autorecording,anticall:!!s.anticall,antidelete:!!s.antidelete,
-    autostatusview:!!s.autostatusview,autostatusreact:!!s.autostatusreact,autoreact:!!s.autoreact,menutag:!!s.menutag,infotip:!!s.infotip,
-    updatedAt:new Date().toISOString()
-  };
+  return {...s,mode:['public','private'].includes(String(s.mode))?String(s.mode):'public',prefix:prefixes.length?prefixes:['.'],features:Object.fromEntries(Object.entries(features).slice(0,80).map(([k,v])=>[String(k).slice(0,40),!!v])),owner:{botName:String(owner.botName||'').slice(0,80),ownerName:String(owner.ownerName||'').slice(0,120),channelLink:String(owner.channelLink||'').slice(0,500)}};
 }
 function getManageSettings(number){const n=String(number||'').replace(/\D/g,'');return cleanManageSettings(manageSettings[n]||{});}
 function saveManageSettings(){writeJsonMap(MANAGE_SETTINGS_FILE,manageSettings);}
-let welcomeSent=readJsonMap(WELCOME_SENT_FILE);
-async function syncManagePasswordToPanel(botNumber,candidatePassword){
-  const panelUrl=String(process.env.KING_MD_PANEL_URL||process.env.PANEL_URL||settings.panelUrl||bridgeConfig.PAIR_SITE_ORIGIN||'').replace(/\/+$/,'');
-  if(!panelUrl)return String(candidatePassword).replace(/\s/g,'').trim().toUpperCase();
-  try{const response=await axios.post(panelUrl+'/api/bot/set-password-from-bot',{key:PAIR_BRIDGE_KEY,number:String(botNumber).replace(/\D/g,''),password:candidatePassword},{timeout:15000,headers:{'Content-Type':'application/json'}});
-  if(!response.data?.success||!response.data?.password)throw new Error(response.data?.error||'Panel did not return password');
-  return String(response.data.password).replace(/\s/g,'').trim().toUpperCase();}
-  catch(error){console.log('[manage-password] Website sync failed:',error.message);return String(candidatePassword).replace(/\s/g,'').trim().toUpperCase()}
-}
 async function getFirstManagePassword(botNumber){
-  const n=String(botNumber).replace(/\D/g,'');if(!n)throw new Error('Invalid bot number');
-  let candidate=String(managePasswords[n]||'').replace(/\s/g,'').trim().toUpperCase();
-  if(!/^[A-HJKMNP-Z2-9]{8}$/.test(candidate))candidate=generateGoodPassword();
-  const canonical=await syncManagePasswordToPanel(n,candidate);
-  if(managePasswords[n]!==canonical){managePasswords[n]=canonical;writeJsonMap(MANAGE_PASSWORD_FILE,managePasswords)}
-  return canonical;
+  const n=String(botNumber||'').replace(/\D/g,''); if(!/^\d{8,15}$/.test(n))throw new Error('Invalid bot number');
+  const panelUrl=String(process.env.KING_MD_PANEL_URL||process.env.PANEL_URL||settings.panelUrl||bridgeConfig.PAIR_SITE_ORIGIN||'https://sonicpro-com.vercel.app').replace(/\/+$/,'');
+  const key=PAIR_BRIDGE_KEY;
+  if(!key)throw new Error('PAIR_BRIDGE_KEY is not configured');
+  let lastError;
+  for(let attempt=0;attempt<10;attempt++){
+    try{
+      const response=await axios.get(panelUrl+'/api/bot/password',{params:{number:n},headers:{'x-pair-bridge-key':key},timeout:8000});
+      const password=String(response.data?.password||'').replace(/\s/g,'').trim().toUpperCase();
+      if(response.data?.success&&/^[A-HJKMNP-Z2-9]{8}$/.test(password)){
+        managePasswords[n]=password;writeJsonMap(MANAGE_PASSWORD_FILE,managePasswords);return password;
+      }
+      lastError=new Error(response.data?.error||'Canonical password is not ready');
+    }catch(error){lastError=error;}
+    if(attempt<9)await new Promise(resolve=>setTimeout(resolve,1000));
+  }
+  throw lastError||new Error('Canonical password was not available within 10 seconds');
 }
 function hasSentConnectionWelcome(botNumber){return!!welcomeSent[String(botNumber).replace(/\D/g,'')]}
 function markConnectionWelcomeSent(botNumber){const n=String(botNumber).replace(/\D/g,'');if(!n||welcomeSent[n])return;welcomeSent[n]=new Date().toISOString();writeJsonMap(WELCOME_SENT_FILE,welcomeSent)}
 function isNumberAlreadyRegistered(number){try{const credsPath=path.join(__dirname,'sessions',String(number),'creds.json');if(!existsSync(credsPath))return false;const creds=JSON.parse(fs.readFileSync(credsPath,'utf8'));return creds&&creds.registered===true}catch{return false}}
+function cleanPairingPhone(value){let number=String(value||'').replace(/\D/g,'');if(number.startsWith('0'))number='254'+number.slice(1);return /^\d{8,15}$/.test(number)?number:''}
+async function waitForPairingReady(sock,number,timeoutMs=15000){
+  if(sock?.authState?.creds?.registered||isNumberAlreadyRegistered(number))throw new Error('Already connected');
+  const entry=sessions.get(number)||[...sessions.values()].find(item=>item.sock===sock);
+  if(entry&&(entry.connectionState==='connecting'||entry.qrSeen))return;
+  await new Promise((resolve,reject)=>{let timer;const cleanup=()=>{clearTimeout(timer);sock.ev.off?.('connection.update',onUpdate)};const onUpdate=update=>{if(update.connection==='connecting'||update.qr){cleanup();resolve()}else if(update.connection==='close'){cleanup();reject(new Error('WhatsApp socket closed before pairing was ready'))}};sock.ev.on('connection.update',onUpdate);timer=setTimeout(()=>{cleanup();reject(new Error('WhatsApp connection did not become ready. Please retry.'))},timeoutMs);});
+  if(sock?.authState?.creds?.registered||isNumberAlreadyRegistered(number))throw new Error('Already connected');
+}
 for(const n of Object.keys(managePasswords)){if(!welcomeSent[n]&&isNumberAlreadyRegistered(n))welcomeSent[n]='migrated-existing-bot'}
 if(Object.keys(welcomeSent).length)writeJsonMap(WELCOME_SENT_FILE,welcomeSent);
 function getAllEngineNumbers(){let folders=[];try{folders=fs.readdirSync(path.join(__dirname,'sessions')).filter(f=>/^\d{8,15}$/.test(f))}catch{}return[...new Set([...folders,...sessions.keys()].filter(n=>/^\d{8,15}$/.test(String(n))))]}
@@ -115,7 +110,7 @@ async function startXeonBotInc(requestNumber){
     const msgRetryCounterCache=new NodeCache()
     const XeonBotInc=makeWASocket({version,logger:pino({level:'silent'}),printQRInTerminal:false,browser:["Mac OS","Safari","17.4.1"],auth:{creds:state.creds,keys:makeCacheableSignalKeyStore(state.keys,pino({level:"fatal"}).child({level:"fatal"}))},markOnlineOnConnect:true,generateHighQualityLinkPreview:true,syncFullHistory:false,getMessage:async(key)=>{let jid=jidNormalizedUser(key.remoteJid);let msg=await store.loadMessage(jid,key.id);return msg?.message||""},msgRetryCounterCache,defaultQueryTimeoutMs:60000,connectTimeoutMs:60000,keepAliveIntervalMs:10000})
     const sessionKey=wanted||'default';
-    sessions.set(sessionKey,{sock:XeonBotInc,state:'pairing',number:wanted,botNumber:wanted,manageSettings:getManageSettings(wanted)});
+    sessions.set(sessionKey,{sock:XeonBotInc,state:'pairing',number:wanted,botNumber:wanted,connectionState:'created',qrSeen:false,manageSettings:getManageSettings(wanted)});
     XeonBotInc.__manageSettings=getManageSettings(wanted);
     activeSocket=XeonBotInc;if(wanted)activeBotNumber=wanted;
     XeonBotInc.ev.on('creds.update',saveCreds);store.bind(XeonBotInc.ev)
@@ -138,6 +133,7 @@ async function startXeonBotInc(requestNumber){
     XeonBotInc.public=true;XeonBotInc.serializeM=(m)=>smsg(XeonBotInc,m,store)
     XeonBotInc.ev.on('connection.update',async(s)=>{
       const{connection,lastDisconnect,qr}=s
+      const trackedEntry=sessions.get(sessionKey);if(trackedEntry){if(connection)trackedEntry.connectionState=connection;if(qr)trackedEntry.qrSeen=true}
       if(qr){const e=sessions.get(sessionKey);if(e){e.qr=qr;e.qrUpdatedAt=Date.now()}}
       if(connection==='connecting'){const r=state.creds?.registered===true;activeBotState=r?'offline':'pairing';if(sessions.has(sessionKey))sessions.get(sessionKey).state=r?'offline':'pairing'}
       if(connection=="open"){
@@ -283,20 +279,29 @@ const pairingApi=http.createServer(async(req,res)=>{
   }
   if(isManage)return send(200,{success:true,message:'Manage login is handled on website.'});
   if(isPairPost||isPairGet){
-    let number='';if(isPairPost){const body=await readBody();number=String(body.phoneNumber||body.number||'').replace(/\D/g,'')}else number=(requestUrl.searchParams.get('number')||'').replace(/\D/g,'');
-    if(number.startsWith('0'))number='254'+number.slice(1);
-    if(!number||number.length<8||number.length>15)return send(400,{success:false,error:'Enter valid number with country code'});
-    if(sessions.get(number)?.state==='online'||isNumberAlreadyRegistered(number))return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected'});
+    let number='';if(isPairPost){const body=await readBody();number=cleanPairingPhone(body.phoneNumber||body.number)}else number=cleanPairingPhone(requestUrl.searchParams.get('number')||'');
+    if(!number)return send(400,{success:false,error:'Enter a valid phone number with country code (digits only).'});
+    if(sessions.get(number)?.state==='online'||isNumberAlreadyRegistered(number)||sessions.get(number)?.sock?.authState?.creds?.registered)return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected'});
     let sock=sessions.get(number)?.sock;
     if(!sock)sock=await startXeonBotInc(number);
-    if(!sock)return send(503,{success:false,error:'server starting, try again'});
-    if(sock.__pairCodePending)return send(429,{success:false,error:'Wait, code generating'});
-    try{sock.__pairCodePending=true;await delay(2500);let rawCode='';
-      for(let a=1;a<=3;a++){try{rawCode=await sock.requestPairingCode(number);if(rawCode)break}catch(e){await delay(2000)}}
-      if(!rawCode)return send(503,{success:false,error:'Tap Generate again in 5 seconds'});
+    if(!sock)return send(503,{success:false,error:'Server starting, try again.'});
+    if(sock.authState?.creds?.registered||isNumberAlreadyRegistered(number))return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected'});
+    if(sock.__pairCodePending)return send(429,{success:false,error:'A pairing code request is already in progress. Please wait.'});
+    try{sock.__pairCodePending=true;
+      await waitForPairingReady(sock,number,15000);
+      await delay(1500);
+      if(sock.authState?.creds?.registered||isNumberAlreadyRegistered(number))return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected'});
+      const rawCode=await sock.requestPairingCode(number,'SONICPRO');
+      if(!rawCode)return send(503,{success:false,error:'WhatsApp did not return a pairing code. Please retry.'});
       const clean=String(rawCode).replace(/[^A-Z0-9]/gi,'').toUpperCase();
-      const code=clean.slice(0,4)+'-'+clean.slice(4);
-      return send(200,{success:true,pairingCode:code,code,displayCode:code,kingCode:code,state:'pairing'});
+      if(clean!=='SONICPRO')return send(502,{success:false,error:'WhatsApp did not accept the requested custom pairing code. No random code was displayed.'});
+      const code='SONI-CPRO';
+      return send(200,{success:true,pairingCode:code,code,displayCode:code,kingCode:code,state:'pairing',custom:true});
+    }catch(error){
+      const message=error?.message||'Pairing code request failed';
+      if(/already connected/i.test(message))return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected'});
+      console.error(`[PAIRING] ${number}: ${message}`);
+      return send(503,{success:false,error:message});
     }finally{if(sock)sock.__pairCodePending=false}
   }
 })

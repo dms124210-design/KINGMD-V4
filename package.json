@@ -1,7 +1,7 @@
 {
-  "name": "king-md-v4",
+  "name": "sonic-pro-bot",
   "version": "1.0.0",
-  "description": "KING MD V4 WhatsApp Bot",
+  "description": "SONIC PRO WhatsApp Bot",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
@@ -22,14 +22,14 @@
   "keywords": [
     "whatsapp-bot"
   ],
-  "author": "",
+  "author": "Elvis",
   "license": "ISC",
   "dependencies": {
     "@adiwajshing/keyed-db": "^0.2.4",
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@hapi/boom": "^10.0.1",
     "@types/node": "^18.0.6",
-    "@whiskeysockets/baileys": "^v7.0.0-rc.9",
+    "@whiskeysockets/baileys": "7.3.0",
     "awesome-phonenumber": "^5.9.0",
     "axios": "^1.8.4",
     "chalk": "^4.1.2",
