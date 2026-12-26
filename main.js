@@ -225,8 +225,6 @@ const emojimixCommand = require('./commands/converter/emojimix.js');
 const { handlePromotionEvent } = require('./commands/group/promote.js');
 const { handleDemotionEvent } = require('./commands/group/demote.js');
 const viewOnceCommand = require('./commands/tools/viewonce.js');
-const vvStore = require('./lib/vvStore.js');
-const { isViewOnceMessage } = require('./lib/viewOnce.js');
 const vv2Command = require('./commands/tools/vv2.js');
 const passwordCommand = require('./commands/owner/password.js');
 const premiumCommand = require('./commands/premium/checker.js');
@@ -297,7 +295,7 @@ const phase1Games = optional('./commands/games/phase1.js', {
     handleGiveUp: async () => false, handleAnswer: async () => false,
 });
 const prefixTools = require('./commands/owner/prefix.js');
-const { antivvCommand, handleIncoming: handleAntivvIncoming } = require('./commands/owner/antivv.js');
+const { antivvCommand } = require('./commands/owner/antivv.js');
 const antistatus = optional('./commands/group/antistatus.js', { handleIncoming: async () => false });
 // Commands present in the command folders and exposed in the menu.
 const pairCommand = require('./commands/owner/pair.js');
@@ -327,22 +325,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
             await channelReact.handleChannelReact(sock, message);
             return;
         }
-        // Rebuild the original Baileys payload before storing/decrypting it.
-        // index.js unwraps ephemeral messages for text dispatch, but view-once
-        // recovery must retain the original wrapper and media metadata.
-        const originalIncomingMessage = { ...message, message: message.__originalMessageContent || message.message };
-        delete originalIncomingMessage.__originalMessageContent;
-        if (message.message) { storeMessage(sock, message); }
-        if (isViewOnceMessage(originalIncomingMessage.message)) {
-            try {
-                await vvStore.saveMessage(originalIncomingMessage, originalIncomingMessage.key?.remoteJid);
-            } catch (error) {
-                console.error('[VVStore] Could not save incoming view-once message:', error?.message || error);
-            }
-        }
-        // Auto-reveal incoming view-once media immediately after it is saved.
-        await handleAntivvIncoming(sock, originalIncomingMessage);
         await handleAutoread(sock, message);
+        if (message.message) { storeMessage(sock, message); }
         if (message.message?.protocolMessage?.type === 0) {
             await handleMessageRevocation(sock, message);
             return;

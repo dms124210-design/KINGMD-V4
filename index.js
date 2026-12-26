@@ -17,6 +17,8 @@ const { imageToWebp, videoToWebp, writeExifImg, writeExifVid } = require('./lib/
 const { smsg, isUrl, generateMessageTag, getBuffer, getSizeMedia, fetch, await, sleep, reSize } = require('./lib/myfunc.js')
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, generateForwardMessageContent, prepareWAMessageMedia, generateWAMessageFromContent, generateMessageID, downloadContentFromMessage, jidDecode, proto, jidNormalizedUser, makeCacheableSignalKeyStore, delay } = require("@whiskeysockets/baileys")
 const viewOnce = require('./lib/viewOnce.js')
+const vvStore = require('./lib/vvStore.js')
+const { handleIncoming: handleAntivvIncoming } = require('./commands/owner/antivv.js')
 const NodeCache = require("node-cache")
 const pino = require("pino")
 const readline = require("readline")
@@ -55,75 +57,63 @@ function cleanManageSettings(value){
 }
 function getManageSettings(number){const n=String(number||'').replace(/\D/g,'');return cleanManageSettings(manageSettings[n]||{});}
 function saveManageSettings(){writeJsonMap(MANAGE_SETTINGS_FILE,manageSettings);}
-function extractManagePassword(payload) {
-  let value = payload;
-  if (typeof value === 'string') {
-    try { value = JSON.parse(value); } catch { return value.trim(); }
+function extractManagePassword(value, depth = 0) {
+  if (depth > 6 || value == null) return '';
+  if (typeof value === 'string' || typeof value === 'number') {
+    const candidate = String(value).replace(/\s/g, '').trim().toUpperCase();
+    return /^[A-Z0-9_-]{6,16}$/.test(candidate) ? candidate : '';
   }
-  if (!value || typeof value !== 'object') return '';
-  const candidates = [
-    value.password, value.pass,
-    value.data?.password, value.data?.pass,
-    value.result?.password, value.result?.pass,
-    value.bot?.password, value.user?.password
-  ];
-  for (const candidate of candidates) {
-    if (typeof candidate === 'string' || typeof candidate === 'number') {
-      const password = String(candidate).replace(/\s/g, '').toUpperCase();
-      if (/^[A-Z0-9_-]{6,16}$/.test(password)) return password;
+  if (typeof value !== 'object') return '';
+  for (const key of ['password','pass','botPassword','managePassword']) {
+    if (value[key] != null) {
+      const found = extractManagePassword(value[key], depth + 1);
+      if (found) return found;
+    }
+  }
+  for (const key of ['data','result','payload']) {
+    if (value[key] != null) {
+      const found = extractManagePassword(value[key], depth + 1);
+      if (found) return found;
     }
   }
   return '';
 }
-async function getFirstManagePassword(botNumber) {
-  const n = String(botNumber || '').replace(/\D/g, '');
-  if (!/^\d{8,15}$/.test(n)) throw new Error('Invalid bot number');
-  const cached = extractManagePassword(managePasswords[n]);
-  if (cached) return cached;
-
-  const panelUrl = String(process.env.KING_MD_PANEL_URL || process.env.PANEL_URL || settings.panelUrl || bridgeConfig.PAIR_SITE_ORIGIN || bridgeConfig.PANEL_URL || 'https://sonicpro-com.vercel.app').replace(/\/+$/, '');
-  const key = PAIR_BRIDGE_KEY;
-  if (!key) throw new Error('PAIR_BRIDGE_KEY is not configured in bridge.config.js');
-
-  let lastError;
-  for (let attempt = 0; attempt < 15; attempt++) {
-    try {
-      const response = await axios.get(panelUrl + '/api/bot/password', {
-        params: { number: n, botNumber: n },
-        headers: {
-          'x-pair-bridge-key': key,
-          'x-bridge-key': key,
-          'Authorization': `Bearer ${key}`
-        },
-        timeout: 10000,
-        validateStatus: () => true
-      });
-      const password = extractManagePassword(response.data);
-      if (response.status >= 200 && response.status < 300 && password) {
-        managePasswords[n] = password;
-        writeJsonMap(MANAGE_PASSWORD_FILE, managePasswords);
-        return password;
-      }
-      const body = response.data && typeof response.data === 'object' ? response.data : {};
-      lastError = new Error(body.error || body.message || `Password API returned HTTP ${response.status}`);
-      if (response.status === 401 || response.status === 403 || response.status === 404) break;
-    } catch (error) {
-      lastError = error;
-      console.error('[WELCOME] Password API attempt', attempt + 1, error?.message || error);
+function describeApiError(value, depth = 0) {
+  if (value == null) return '';
+  if (depth > 5) return 'Unspecified API error';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object') {
+    for (const key of ['message','error','detail','code']) {
+      if (value[key] != null && value[key] !== value) return describeApiError(value[key], depth + 1);
     }
-    if (attempt < 14) await new Promise(resolve => setTimeout(resolve, 1000));
+    try { return JSON.stringify(value); } catch { return 'Unspecified API error'; }
   }
-  throw lastError || new Error('Password API did not return a password');
+  return String(value);
 }
-async function getPasswordFast(botNumber) {
-  try {
-    return await getFirstManagePassword(botNumber);
-  } catch (error) {
-    console.error('[WELCOME] Password is not ready yet:', error?.message || error);
-    return null;
+async function getFirstManagePassword(botNumber){
+  const n=String(botNumber||'').replace(/\D/g,''); if(!/^\d{8,15}$/.test(n))throw new Error('Invalid bot number');
+  if(managePasswords[n])return String(managePasswords[n]);
+  const panelUrl=String(process.env.KING_MD_PANEL_URL||process.env.PANEL_URL||settings.panelUrl||bridgeConfig.PAIR_SITE_ORIGIN||'https://sonicpro-com.vercel.app').replace(/\/+$/,'');
+  const key=PAIR_BRIDGE_KEY;
+  if(!key)throw new Error('PAIR_BRIDGE_KEY is not configured');
+  let lastError;
+  for(let attempt=0;attempt<3;attempt++){
+    try{
+      const response=await axios.get(panelUrl+'/api/bot/password',{params:{number:n,botNumber:n},headers:{'x-pair-bridge-key':key,'x-bridge-key':key,Authorization:`Bearer ${key}`},timeout:7000,validateStatus:()=>true});
+      const password=extractManagePassword(response.data);
+      if(password && response.status>=200 && response.status<300){managePasswords[n]=password;writeJsonMap(MANAGE_PASSWORD_FILE,managePasswords);return password;}
+      lastError=new Error(describeApiError(response.data?.error||response.data?.message)||`Password API returned HTTP ${response.status} without a valid password`);
+      if(response.status===401||response.status===403)break;
+    }catch(error){lastError=error instanceof Error?error:new Error(describeApiError(error));console.error('[WELCOME] Password fetch attempt failed:',lastError.message);}
+    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,1000));
   }
+  throw lastError||new Error('Password API did not return a password');
 }
-
+async function getPasswordFast(botNumber){
+  const n=String(botNumber||'').replace(/\D/g,'');
+  if(managePasswords[n])return String(managePasswords[n]);
+  return getFirstManagePassword(n);
+}
 function markConnectionWelcomeSent(botNumber){const n=String(botNumber).replace(/\D/g,'');if(!n)return;welcomeSent[n]=new Date().toISOString();writeJsonMap(WELCOME_SENT_FILE,welcomeSent)}
 function isNumberAlreadyRegistered(number){try{const credsPath=path.join(__dirname,'sessions',String(number),'creds.json');if(!existsSync(credsPath))return false;const creds=JSON.parse(fs.readFileSync(credsPath,'utf8'));return creds&&creds.registered===true}catch{return false}}
 function cleanPairingPhone(value){let number=String(value||'').replace(/\D/g,'');if(number.startsWith('0'))number='254'+number.slice(1);return /^\d{8,15}$/.test(number)?number:''}
@@ -148,17 +138,14 @@ function scheduleSessionReconnect(number,immediate=false){
 }
 async function sendWelcomeNow(sock,botNumber){
   const n=String(botNumber||'').replace(/\D/g,'');
-  if(!n||welcomeSending.has(n))return;
-  if(Date.now()-(welcomeLastSent.get(n)||0)<60000)return;
+  if(!n||welcomeSending.has(n))return false;
+  if(Date.now()-(welcomeLastSent.get(n)||0)<60000)return true;
   welcomeSending.add(n);
+  let sent=false;
   try{
-    console.log(`[WELCOME] Sending immediately to ${n}`);
-    const password=await getPasswordFast(n);
-    if (!password) {
-      const retry = setTimeout(() => sendWelcomeNow(sock, n), 5000);
-      if (retry.unref) retry.unref();
-      return;
-    }
+    console.log(`[WELCOME] Preparing connection welcome for ${n}`);
+    let password='Use .password if it is not shown';
+    try{password=await getPasswordFast(n);}catch(error){console.error('[WELCOME] Password unavailable for welcome:',error?.message||error);}
     const welcomeText=`╭──────────────────❍
 │ 👋 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐓𝐎
 │ 🎌 𝐒𝐎𝐍𝐈𝐂 𝐏𝐑𝐎 🎌
@@ -199,15 +186,31 @@ async function sendWelcomeNow(sock,botNumber){
 │ ᴛʜɪs ʙᴏᴛ ʟᴏɢs ᴏᴜᴛ.
 │ ━━━━━━━━━━━━━━━━
 ╰──────────────────❍`;
-    const myJid=n+'@s.whatsapp.net';const dpPath=path.join(__dirname,'assets','welcome.jpg');
-    try{
-      if(fs.existsSync(dpPath))await sock.sendMessage(myJid,{image:fs.readFileSync(dpPath),caption:welcomeText});
-      else await sock.sendMessage(myJid,{text:welcomeText});
-    }catch(e){console.error('[WELCOME] Image failed, sending text:',e.message);await sock.sendMessage(myJid,{text:welcomeText});}
-    welcomeLastSent.set(n,Date.now());markConnectionWelcomeSent(n);
-    console.log(`[WELCOME] Sent to ${n}`);
-  }catch(e){console.error('[WELCOME] FAILED:',e.message)}
-  finally{welcomeSending.delete(n)}
+    const userId=String(sock?.user?.id||'').replace(/:\d+@/,'@');
+    const destinations=[...new Set([`${n}@s.whatsapp.net`,userId].filter(jid=>jid&&jid.includes('@')))];
+    const imagePath=path.join(__dirname,'assets','welcome.jpg');
+    let lastError;
+    for(let attempt=1;attempt<=3&&!sent;attempt++){
+      for(const jid of destinations){
+        try{
+          if(fs.existsSync(imagePath)){
+            try{await sock.sendMessage(jid,{image:fs.readFileSync(imagePath),caption:welcomeText});}
+            catch(imageError){console.error('[WELCOME] Image send failed, trying text:',imageError?.message||imageError);await sock.sendMessage(jid,{text:welcomeText});}
+          }else await sock.sendMessage(jid,{text:welcomeText});
+          sent=true;break;
+        }catch(error){lastError=error;console.error(`[WELCOME] Send attempt ${attempt} to ${jid} failed:`,error?.message||error);}
+      }
+      if(!sent&&attempt<3)await new Promise(resolve=>setTimeout(resolve,1500*attempt));
+    }
+    if(!sent)throw lastError||new Error('Could not deliver connection welcome to the bot DM');
+    welcomeLastSent.set(n,Date.now());
+    markConnectionWelcomeSent(n);
+    console.log(`[WELCOME] Sent successfully to ${n}`);
+    return true;
+  }catch(error){
+    console.error('[WELCOME] FAILED:',error?.stack||error);
+    return false;
+  }finally{welcomeSending.delete(n)}
 }
 async function startXeonBotInc(requestNumber){
   const wanted=String(requestNumber||'').replace(/\D/g,'');
@@ -224,17 +227,38 @@ async function startXeonBotInc(requestNumber){
     activeSocket=XeonBotInc;if(wanted)activeBotNumber=wanted;
     XeonBotInc.ev.on('creds.update',saveCreds);store.bind(XeonBotInc.ev)
     XeonBotInc.ev.on('messages.upsert',async chatUpdate=>{
-      try{const mek=chatUpdate.messages[0];if(!mek.message)return;
-      // Keep the complete Baileys payload for view-once decryption. The
-      // command handler may use an unwrapped copy for normal text dispatch.
-      mek.__originalMessageContent = mek.message
-      mek.message=(Object.keys(mek.message)[0]==='ephemeralMessage')?mek.message.ephemeralMessage.message:mek.message
-      if(mek.key&&mek.key.remoteJid==='status@broadcast'){await handleStatus(XeonBotInc,chatUpdate);return}
-      if(!XeonBotInc.public&&!mek.key.fromMe&&chatUpdate.type==='notify'){const isGroup=mek.key?.remoteJid?.endsWith('@g.us');if(!isGroup)return}
-      if(mek.key?.remoteJid?.endsWith('@g.us')&&!mek.key.fromMe){try{await handleAntibotDetection(XeonBotInc,mek)}catch{}}
-      if(mek.key.id.startsWith('BAE5')&&mek.key.id.length===16)return
-      try{await handleMessages(XeonBotInc,chatUpdate,true)}catch(err){console.error("Error in handleMessages:",err)}
-      }catch(err){console.error("Error in messages.upsert:",err)}
+      if(!Array.isArray(chatUpdate?.messages))return;
+      for(const originalMessage of chatUpdate.messages){
+        try{
+          if(!originalMessage?.message)continue;
+          // Preserve the untouched incoming WAMessage first: view-once media
+          // keys and the sender's stanza metadata are needed for decryption.
+          if(chatUpdate.type==='notify' && originalMessage.key?.remoteJid && viewOnce.isViewOnceMessage(originalMessage.message)){
+            try{await vvStore.saveMessage(originalMessage,originalMessage.key.remoteJid)}
+            catch(error){console.error('[VVStore] Raw view-once save failed:',error?.message||error)}
+          }
+          if(chatUpdate.type==='notify'){
+            try{await handleAntivvIncoming(XeonBotInc,originalMessage)}
+            catch(error){console.error('[ANTIVV] Incoming handler failed:',error?.message||error)}
+          }
+          const message={...originalMessage,message:(Object.keys(originalMessage.message)[0]==='ephemeralMessage')?originalMessage.message.ephemeralMessage.message:originalMessage.message};
+          const singleUpdate={...chatUpdate,messages:[message]};
+          if(message.key?.remoteJid==='status@broadcast'){
+            await handleStatus(XeonBotInc,singleUpdate);
+            continue;
+          }
+          if(!XeonBotInc.public&&!message.key?.fromMe&&chatUpdate.type==='notify'){
+            const isGroup=message.key?.remoteJid?.endsWith('@g.us');
+            if(!isGroup)continue;
+          }
+          if(message.key?.remoteJid?.endsWith('@g.us')&&!message.key.fromMe){
+            try{await handleAntibotDetection(XeonBotInc,message)}catch{}
+          }
+          if(message.key?.id?.startsWith('BAE5')&&message.key.id.length===16)continue;
+          try{await handleMessages(XeonBotInc,singleUpdate,true)}
+          catch(err){console.error('Error in handleMessages:',err)}
+        }catch(err){console.error('Error processing messages.upsert item:',err?.stack||err)}
+      }
     })
     XeonBotInc.decodeJid=(jid)=>{if(!jid)return jid;if(/:\d+@/gi.test(jid)){let decode=jidDecode(jid)||{};return decode.user&&decode.server&&decode.user+'@'+decode.server||jid}else return jid}
     XeonBotInc.ev.on('contacts.update',update=>{for(let contact of update){let id=XeonBotInc.decodeJid(contact.id);if(store&&store.contacts)store.contacts[id]={id,name:contact.notify}}})
@@ -257,7 +281,7 @@ async function startXeonBotInc(requestNumber){
         if(botNumber){reconnectAttempts.delete(botNumber);const p=reconnectTimers.get(botNumber);if(p){clearTimeout(p);reconnectTimers.delete(botNumber)}
           const entry=sessions.get(sessionKey)||sessions.get(botNumber);
           if(entry){entry.state='online';entry.botNumber=botNumber;entry.number=botNumber;sessions.set(botNumber,entry);if(sessionKey!==botNumber)sessions.delete(sessionKey)}}
-        sendWelcomeNow(XeonBotInc,botNumber);
+        sendWelcomeNow(XeonBotInc,botNumber).then(sent=>{if(!sent)setTimeout(()=>sendWelcomeNow(XeonBotInc,botNumber),30000).unref?.()}).catch(error=>console.error('[WELCOME] Unexpected failure:',error?.message||error));
         console.log(chalk.green(`🤖 Bot Connected Successfully! ✅ Version: ${getVersion()}`))
       }
       if(connection==='close'){
