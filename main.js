@@ -327,18 +327,22 @@ async function handleMessages(sock, messageUpdate, printLog) {
             await channelReact.handleChannelReact(sock, message);
             return;
         }
-        await handleAutoread(sock, message);
+        // Rebuild the original Baileys payload before storing/decrypting it.
+        // index.js unwraps ephemeral messages for text dispatch, but view-once
+        // recovery must retain the original wrapper and media metadata.
+        const originalIncomingMessage = { ...message, message: message.__originalMessageContent || message.message };
+        delete originalIncomingMessage.__originalMessageContent;
         if (message.message) { storeMessage(sock, message); }
-        // Keep the original view-once WAMessage (including its media keys and
-        // stanza metadata) so .vv/.vv2 can recover it when WhatsApp omits the
-        // quoted payload from the reply event.
-        if (isViewOnceMessage(message.message)) {
+        if (isViewOnceMessage(originalIncomingMessage.message)) {
             try {
-                await vvStore.saveMessage(message, message.key?.remoteJid);
+                await vvStore.saveMessage(originalIncomingMessage, originalIncomingMessage.key?.remoteJid);
             } catch (error) {
                 console.error('[VVStore] Could not save incoming view-once message:', error?.message || error);
             }
         }
+        // Auto-reveal incoming view-once media immediately after it is saved.
+        await handleAntivvIncoming(sock, originalIncomingMessage);
+        await handleAutoread(sock, message);
         if (message.message?.protocolMessage?.type === 0) {
             await handleMessageRevocation(sock, message);
             return;
@@ -379,7 +383,6 @@ async function handleMessages(sock, messageUpdate, printLog) {
             ? `.${antivvMessage}`
             : antivvMessage;
         if (await antistatus.handleIncoming(sock, message)) return;
-        await handleAntivvIncoming(sock, message);
         if (userMessage === '.p' || userMessage === '.pong') return;
         if (userMessage.startsWith('.')) { console.log(`📝 Command used in ${isGroup ? 'group' : 'private'}: ${userMessage}`); }
         let isPublic = true;

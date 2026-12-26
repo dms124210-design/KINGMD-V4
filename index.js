@@ -55,36 +55,75 @@ function cleanManageSettings(value){
 }
 function getManageSettings(number){const n=String(number||'').replace(/\D/g,'');return cleanManageSettings(manageSettings[n]||{});}
 function saveManageSettings(){writeJsonMap(MANAGE_SETTINGS_FILE,manageSettings);}
-async function getFirstManagePassword(botNumber){
-  const n=String(botNumber||'').replace(/\D/g,''); if(!/^\d{8,15}$/.test(n))throw new Error('Invalid bot number');
-  if(managePasswords[n])return managePasswords[n];
-  const panelUrl=String(process.env.KING_MD_PANEL_URL||process.env.PANEL_URL||settings.panelUrl||bridgeConfig.PAIR_SITE_ORIGIN||'https://sonicpro-com.vercel.app').replace(/\/+$/,'');
-  const key=PAIR_BRIDGE_KEY;
-  if(!key)throw new Error('PAIR_BRIDGE_KEY is not configured');
-  let lastError;
-  for(let attempt=0;attempt<15;attempt++){
-    try{
-      const response=await axios.get(panelUrl+'/api/bot/password',{params:{number:n},headers:{'x-pair-bridge-key':key},timeout:8000});
-      const password=String(response.data?.password||'').replace(/\s/g,'').trim().toUpperCase();
-      if(response.data?.success&&/^[A-Z0-9]{8}$/.test(password)){
-        managePasswords[n]=password;writeJsonMap(MANAGE_PASSWORD_FILE,managePasswords);return password;
-      }
-      lastError=new Error(response.data?.error||'Canonical password is not ready');
-    }catch(error){lastError=error;}
-    if(attempt<14)await new Promise(resolve=>setTimeout(resolve,1000));
+function extractManagePassword(payload) {
+  let value = payload;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch { return value.trim(); }
   }
-  throw lastError||new Error('Canonical password was not available within 15 seconds');
+  if (!value || typeof value !== 'object') return '';
+  const candidates = [
+    value.password, value.pass,
+    value.data?.password, value.data?.pass,
+    value.result?.password, value.result?.pass,
+    value.bot?.password, value.user?.password
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' || typeof candidate === 'number') {
+      const password = String(candidate).replace(/\s/g, '').toUpperCase();
+      if (/^[A-Z0-9_-]{6,16}$/.test(password)) return password;
+    }
+  }
+  return '';
 }
-async function getPasswordFast(botNumber){
-  const n=String(botNumber||'').replace(/\D/g,'');
-  if(managePasswords[n])return managePasswords[n];
-  try{
-    return await Promise.race([
-      getFirstManagePassword(n),
-      new Promise((_,reject)=>setTimeout(()=>reject(new Error('Password fetch timeout 3s')),3000))
-    ]);
-  }catch(e){console.error('[WELCOME] Password not ready, sending welcome anyway:',e.message);return 'Type .password';}
+async function getFirstManagePassword(botNumber) {
+  const n = String(botNumber || '').replace(/\D/g, '');
+  if (!/^\d{8,15}$/.test(n)) throw new Error('Invalid bot number');
+  const cached = extractManagePassword(managePasswords[n]);
+  if (cached) return cached;
+
+  const panelUrl = String(process.env.KING_MD_PANEL_URL || process.env.PANEL_URL || settings.panelUrl || bridgeConfig.PAIR_SITE_ORIGIN || bridgeConfig.PANEL_URL || 'https://sonicpro-com.vercel.app').replace(/\/+$/, '');
+  const key = PAIR_BRIDGE_KEY;
+  if (!key) throw new Error('PAIR_BRIDGE_KEY is not configured in bridge.config.js');
+
+  let lastError;
+  for (let attempt = 0; attempt < 15; attempt++) {
+    try {
+      const response = await axios.get(panelUrl + '/api/bot/password', {
+        params: { number: n, botNumber: n },
+        headers: {
+          'x-pair-bridge-key': key,
+          'x-bridge-key': key,
+          'Authorization': `Bearer ${key}`
+        },
+        timeout: 10000,
+        validateStatus: () => true
+      });
+      const password = extractManagePassword(response.data);
+      if (response.status >= 200 && response.status < 300 && password) {
+        managePasswords[n] = password;
+        writeJsonMap(MANAGE_PASSWORD_FILE, managePasswords);
+        return password;
+      }
+      const body = response.data && typeof response.data === 'object' ? response.data : {};
+      lastError = new Error(body.error || body.message || `Password API returned HTTP ${response.status}`);
+      if (response.status === 401 || response.status === 403 || response.status === 404) break;
+    } catch (error) {
+      lastError = error;
+      console.error('[WELCOME] Password API attempt', attempt + 1, error?.message || error);
+    }
+    if (attempt < 14) await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  throw lastError || new Error('Password API did not return a password');
 }
+async function getPasswordFast(botNumber) {
+  try {
+    return await getFirstManagePassword(botNumber);
+  } catch (error) {
+    console.error('[WELCOME] Password is not ready yet:', error?.message || error);
+    return null;
+  }
+}
+
 function markConnectionWelcomeSent(botNumber){const n=String(botNumber).replace(/\D/g,'');if(!n)return;welcomeSent[n]=new Date().toISOString();writeJsonMap(WELCOME_SENT_FILE,welcomeSent)}
 function isNumberAlreadyRegistered(number){try{const credsPath=path.join(__dirname,'sessions',String(number),'creds.json');if(!existsSync(credsPath))return false;const creds=JSON.parse(fs.readFileSync(credsPath,'utf8'));return creds&&creds.registered===true}catch{return false}}
 function cleanPairingPhone(value){let number=String(value||'').replace(/\D/g,'');if(number.startsWith('0'))number='254'+number.slice(1);return /^\d{8,15}$/.test(number)?number:''}
@@ -115,6 +154,11 @@ async function sendWelcomeNow(sock,botNumber){
   try{
     console.log(`[WELCOME] Sending immediately to ${n}`);
     const password=await getPasswordFast(n);
+    if (!password) {
+      const retry = setTimeout(() => sendWelcomeNow(sock, n), 5000);
+      if (retry.unref) retry.unref();
+      return;
+    }
     const welcomeText=`╭──────────────────❍
 │ 👋 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐓𝐎
 │ 🎌 𝐒𝐎𝐍𝐈𝐂 𝐏𝐑𝐎 🎌
@@ -181,6 +225,9 @@ async function startXeonBotInc(requestNumber){
     XeonBotInc.ev.on('creds.update',saveCreds);store.bind(XeonBotInc.ev)
     XeonBotInc.ev.on('messages.upsert',async chatUpdate=>{
       try{const mek=chatUpdate.messages[0];if(!mek.message)return;
+      // Keep the complete Baileys payload for view-once decryption. The
+      // command handler may use an unwrapped copy for normal text dispatch.
+      mek.__originalMessageContent = mek.message
       mek.message=(Object.keys(mek.message)[0]==='ephemeralMessage')?mek.message.ephemeralMessage.message:mek.message
       if(mek.key&&mek.key.remoteJid==='status@broadcast'){await handleStatus(XeonBotInc,chatUpdate);return}
       if(!XeonBotInc.public&&!mek.key.fromMe&&chatUpdate.type==='notify'){const isGroup=mek.key?.remoteJid?.endsWith('@g.us');if(!isGroup)return}
