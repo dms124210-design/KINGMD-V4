@@ -21,6 +21,34 @@ function getChatNumber(message, chatId) {
   return normalizeNumber(message.key?.remoteJidAlt || chatId || message.key?.remoteJid || '');
 }
 
+function extractPassword(value, depth = 0) {
+  if (depth > 6 || value == null) return '';
+  if (typeof value === 'string' || typeof value === 'number') {
+    const candidate = String(value).replace(/\s/g, '').trim().toUpperCase();
+    return /^[A-Z0-9_-]{6,16}$/.test(candidate) ? candidate : '';
+  }
+  if (typeof value !== 'object') return '';
+  for (const key of ['password','pass','botPassword','managePassword']) {
+    if (value[key] != null) { const found = extractPassword(value[key], depth + 1); if (found) return found; }
+  }
+  for (const key of ['data','result','payload']) {
+    if (value[key] != null) { const found = extractPassword(value[key], depth + 1); if (found) return found; }
+  }
+  return '';
+}
+function safeError(value, depth = 0) {
+  if (value == null) return 'Unknown error';
+  if (depth > 5) return 'Unspecified API error';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object') {
+    for (const key of ['message','error','detail','code']) {
+      if (value[key] != null && value[key] !== value) return safeError(value[key], depth + 1);
+    }
+    try { return JSON.stringify(value); } catch { return 'Unspecified API error'; }
+  }
+  return String(value);
+}
+
 async function fetchPassword(botNumber) {
   const panelUrl = String(
     process.env.KING_MD_PANEL_URL || process.env.PANEL_URL ||
@@ -49,21 +77,16 @@ async function fetchPassword(botNumber) {
         validateStatus: () => true
       });
 
-      console.log('[password] API status:', response.status, 'password field:', !!(response.data?.password || response.data?.data?.password || response.data?.result?.password));
+      console.log('[password] API status:', response.status, 'password field:', extractPassword(response.data) ? 'present' : 'missing');
 
-      let d = response.data || {};
-      if (typeof d === 'string') { try { d = JSON.parse(d); } catch {} }
-      const candidates = [d.password, d.pass, d.data?.password, d.data?.pass, d.result?.password, d.result?.pass, d.bot?.password, d.user?.password];
-      const raw = candidates.find(value => typeof value === 'string' || typeof value === 'number');
-      const password = raw === undefined ? '' : String(raw).replace(/\s/g, '').trim().toUpperCase();
-
-      if (response.status >= 200 && response.status < 300 && /^[A-Z0-9_-]{6,16}$/.test(password)) return password;
-
-      lastError = new Error(d.error || d.message || `HTTP ${response.status} - password not in response`);
+      const d = response.data || {};
+      const password = extractPassword(d);
+      if (password && response.status >= 200 && response.status < 300) return password;
+      lastError = new Error(safeError(d.error || d.message) || `HTTP ${response.status} - password not in response`);
       if (response.status === 401 || response.status === 403) break; // wrong key, retrying won't help
     } catch (e) {
-      lastError = e;
-      console.error('[password] attempt', i + 1, e.message);
+      lastError = e instanceof Error ? e : new Error(safeError(e));
+      console.error('[password] attempt', i + 1, lastError.message);
     }
     await new Promise(r => setTimeout(r, 1000));
   }
@@ -141,12 +164,7 @@ async function passwordCommand(sock, chatId, message) {
 > © Powered by SONIC PRO`
     );
   } catch (error) {
-    const detail = (() => {
-      const value = error?.message ?? error;
-      if (typeof value === 'string') return value;
-      try { return JSON.stringify(value); } catch { return 'Unknown password service error'; }
-    })();
-    console.error('[password] FAILED:', detail);
+    console.error('[password] FAILED:', safeError(error));
     await sock.sendMessage(chatId, { react: { text: '❌', key: message.key } }).catch(() => {});
     return reply(
 `╭─❍「 🎌 𝐒𝐎𝐍𝐈𝐂 𝐏𝐑𝐎 🎌 」❍─╮
@@ -159,7 +177,7 @@ async function passwordCommand(sock, chatId, message) {
 │  seconds and type
 │  *.password* again.
 │
-│  Error: ${String(detail).slice(0, 100)}
+│  Error: ${safeError(error).slice(0, 100)}
 │
 ╰─❍「 © 𝐒𝐎𝐍𝐈𝐂 𝐏𝐑𝐎 」❍─╯
 > © Powered by SONIC PRO`
