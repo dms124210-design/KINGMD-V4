@@ -50,47 +50,54 @@ function safeError(value, depth = 0) {
 }
 
 async function fetchPassword(botNumber) {
-  const panelUrl = String(
-    process.env.KING_MD_PANEL_URL || process.env.PANEL_URL ||
-    settings.panelUrl || bridge.PAIR_SITE_ORIGIN || bridge.PANEL_URL ||
-    'https://sonicpro-com.vercel.app'
-  ).replace(/\/+$/, '');
+  const panelUrls = [
+    process.env.KING_MD_PANEL_URL,
+    process.env.PANEL_URL,
+    bridge.PAIR_SITE_ORIGIN,
+    bridge.PANEL_URL,
+    settings.panelUrl
+  ].filter(Boolean)
+    .map(value => String(value).replace(/\/+$/, ''))
+    .filter((value, index, all) => all.indexOf(value) === index);
 
   const bridgeKey = bridge.PAIR_BRIDGE_KEY || bridge.BRIDGE_KEY ||
     process.env.PAIR_BRIDGE_KEY || process.env.BRIDGE_KEY || settings.pairBridgeKey || '';
 
-  console.log('[password] panel:', panelUrl, 'number:', botNumber, 'key:', bridgeKey ? 'SET' : 'MISSING');
   if (!bridgeKey) throw new Error('PAIR_BRIDGE_KEY missing in bridge.config.js / .env');
   if (!botNumber) throw new Error('Bot number not detected');
+  if (!panelUrls.length) throw new Error('No KING MD panel URL is configured');
 
   let lastError;
-  for (let i = 0; i < 3; i++) {
-    try {
-      const response = await axios.get(panelUrl + '/api/bot/password', {
-        params: { number: botNumber, botNumber },
-        headers: {
-          'x-pair-bridge-key': bridgeKey,
-          'x-bridge-key': bridgeKey,
-          'Authorization': `Bearer ${bridgeKey}`
-        },
-        timeout: 10000,
-        validateStatus: () => true
-      });
+  for (const panelUrl of panelUrls) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await axios.get(panelUrl + '/api/bot/password', {
+          params: { number: botNumber, botNumber },
+          headers: {
+            'x-pair-bridge-key': bridgeKey,
+            'x-bridge-key': bridgeKey,
+            Authorization: `Bearer ${bridgeKey}`
+          },
+          timeout: 10000,
+          validateStatus: () => true
+        });
 
-      console.log('[password] API status:', response.status, 'password field:', extractPassword(response.data) ? 'present' : 'missing');
+        const password = extractPassword(response.data);
+        if (password && response.status >= 200 && response.status < 300) return password;
 
-      const d = response.data || {};
-      const password = extractPassword(d);
-      if (password && response.status >= 200 && response.status < 300) return password;
-      lastError = new Error(safeError(d.error || d.message) || `HTTP ${response.status} - password not in response`);
-      if (response.status === 401 || response.status === 403) break; // wrong key, retrying won't help
-    } catch (e) {
-      lastError = e instanceof Error ? e : new Error(safeError(e));
-      console.error('[password] attempt', i + 1, lastError.message);
+        lastError = new Error(
+          safeError(response.data?.error || response.data?.message) ||
+          `HTTP ${response.status} - password not in response (${panelUrl})`
+        );
+        if (response.status === 401 || response.status === 403) break;
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error(safeError(error));
+        console.error('[password] panel attempt failed:', panelUrl, lastError.message);
+      }
+      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1000));
     }
-    await new Promise(r => setTimeout(r, 1000));
   }
-  throw lastError;
+  throw lastError || new Error('Password API did not return a password');
 }
 
 async function passwordCommand(sock, chatId, message) {

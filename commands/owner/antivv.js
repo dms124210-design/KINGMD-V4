@@ -127,12 +127,17 @@ function getSelfJid(sock) {
 async function revealMedia(sock, destinationJid, message, viewOnce) {
   try {
     if (!destinationJid) throw new Error('Could not determine the bot account DM');
+    // Preserve the complete original WAMessage (key, participant, remoteJid,
+    // stanza metadata and wrapped message). Baileys needs these values to
+    // derive/decrypt view-once media correctly.
+    const originalMessage = message;
     const normalizedMessage = { ...message, message: viewOnce.content };
     let buffer = null;
     let lastError = null;
-    for (let attempt = 1; attempt <= 3; attempt++) {
+    for (let attempt = 1; attempt <= 4; attempt++) {
       try {
-        buffer = await downloadMediaMessage(normalizedMessage, 'buffer', {}, {
+        const candidate = attempt <= 2 ? originalMessage : normalizedMessage;
+        buffer = await downloadMediaMessage(candidate, 'buffer', {}, {
           logger: console,
           reuploadRequest: sock.updateMediaMessage ? sock.updateMediaMessage.bind(sock) : undefined
         });
@@ -140,10 +145,13 @@ async function revealMedia(sock, destinationJid, message, viewOnce) {
         throw new Error('Downloaded media is empty');
       } catch (error) {
         lastError = error;
-        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 800 * attempt));
+        console.warn(`[SONIC PRO ANTIVV] Media download attempt ${attempt} failed:`, error?.message || error);
+        if (attempt < 4) await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
       }
     }
-    if (!Buffer.isBuffer(buffer) || !buffer.length) throw lastError || new Error('Media download failed');
+    if (!Buffer.isBuffer(buffer) || !buffer.length) {
+      throw lastError || new Error('Media download failed');
+    }
 
     const media = viewOnce.media;
     const senderJid = message?.key?.participant || message?.key?.remoteJid || 'unknown';
