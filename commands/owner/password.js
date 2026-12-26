@@ -1,4 +1,6 @@
 const axios = require('axios');
+const fs = require('fs');
+const path = require('path');
 const settings = require('../../settings.js');
 let bridge = {};
 try { bridge = require('../../bridge.config.js'); } catch (_) {}
@@ -49,54 +51,70 @@ function safeError(value, depth = 0) {
   return String(value);
 }
 
-async function fetchPassword(botNumber) {
-  const panelUrls = [
+function readCachedPassword(botNumber) {
+  try {
+    const file = path.join(__dirname, '../../data/manage-passwords.json');
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return extractPassword(data?.[botNumber] || data?.passwords?.[botNumber] || '');
+  } catch (_) { return ''; }
+}
+
+function getPanelUrls() {
+  return [...new Set([
     process.env.KING_MD_PANEL_URL,
     process.env.PANEL_URL,
+    settings.panelUrl,
     bridge.PAIR_SITE_ORIGIN,
     bridge.PANEL_URL,
-    settings.panelUrl
-  ].filter(Boolean)
-    .map(value => String(value).replace(/\/+$/, ''))
-    .filter((value, index, all) => all.indexOf(value) === index);
+    'https://sonicpro-com.vercel.app'
+  ].filter(Boolean).map(value => String(value).replace(/\/+$/, '')))];
+}
+
+async function fetchPassword(botNumber) {
+  const panelUrls = getPanelUrls();
+  const cached = readCachedPassword(botNumber);
+  if (cached) console.log('[password] using cached password as a recovery fallback');
 
   const bridgeKey = bridge.PAIR_BRIDGE_KEY || bridge.BRIDGE_KEY ||
     process.env.PAIR_BRIDGE_KEY || process.env.BRIDGE_KEY || settings.pairBridgeKey || '';
 
-  if (!bridgeKey) throw new Error('PAIR_BRIDGE_KEY missing in bridge.config.js / .env');
+  console.log('[password] panels:', panelUrls.join(', '), 'number:', botNumber, 'key:', bridgeKey ? 'SET' : 'MISSING');
   if (!botNumber) throw new Error('Bot number not detected');
-  if (!panelUrls.length) throw new Error('No KING MD panel URL is configured');
+  // A successful previous pairing remains usable if the panel is temporarily
+  // unavailable or an old deployment omitted the bridge key.
+  if (!bridgeKey && cached) return cached;
+  if (!bridgeKey) throw new Error('PAIR_BRIDGE_KEY missing in bridge.config.js / .env');
 
   let lastError;
   for (const panelUrl of panelUrls) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let i = 0; i < 2; i++) {
       try {
         const response = await axios.get(panelUrl + '/api/bot/password', {
-          params: { number: botNumber, botNumber },
-          headers: {
-            'x-pair-bridge-key': bridgeKey,
-            'x-bridge-key': bridgeKey,
-            Authorization: `Bearer ${bridgeKey}`
-          },
-          timeout: 10000,
-          validateStatus: () => true
-        });
+        params: { number: botNumber, botNumber },
+        headers: {
+          'x-pair-bridge-key': bridgeKey,
+          'x-bridge-key': bridgeKey,
+          'Authorization': `Bearer ${bridgeKey}`
+        },
+        timeout: 10000,
+        validateStatus: () => true
+      });
 
-        const password = extractPassword(response.data);
+        console.log('[password] API:', panelUrl, 'status:', response.status, 'password field:', extractPassword(response.data) ? 'present' : 'missing');
+
+        const d = response.data || {};
+        const password = extractPassword(d);
         if (password && response.status >= 200 && response.status < 300) return password;
-
-        lastError = new Error(
-          safeError(response.data?.error || response.data?.message) ||
-          `HTTP ${response.status} - password not in response (${panelUrl})`
-        );
+        lastError = new Error(safeError(d.error || d.message) || `HTTP ${response.status} - password not in response`);
         if (response.status === 401 || response.status === 403) break;
-      } catch (error) {
-        lastError = error instanceof Error ? error : new Error(safeError(error));
-        console.error('[password] panel attempt failed:', panelUrl, lastError.message);
+      } catch (e) {
+        lastError = e instanceof Error ? e : new Error(safeError(e));
+        console.error('[password] panel', panelUrl, 'attempt', i + 1, lastError.message);
       }
-      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1000));
+      await new Promise(r => setTimeout(r, 1000));
     }
   }
+  if (cached) return cached;
   throw lastError || new Error('Password API did not return a password');
 }
 

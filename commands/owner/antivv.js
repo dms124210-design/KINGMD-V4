@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { isViewOnceMessage } = require('../../lib/viewOnce.js');
+const vvStore = require('../../lib/vvStore.js');
 
 const {
   downloadMediaMessage
@@ -127,31 +128,30 @@ function getSelfJid(sock) {
 async function revealMedia(sock, destinationJid, message, viewOnce) {
   try {
     if (!destinationJid) throw new Error('Could not determine the bot account DM');
-    // Preserve the complete original WAMessage (key, participant, remoteJid,
-    // stanza metadata and wrapped message). Baileys needs these values to
-    // derive/decrypt view-once media correctly.
-    const originalMessage = message;
     const normalizedMessage = { ...message, message: viewOnce.content };
+    // Keep the untouched WAMessage as the first fallback. WhatsApp needs the
+    // original stanza key/sender metadata to decrypt view-once media.
+    const saved = await vvStore.getMessage(message?.key?.id, message?.key?.remoteJid).catch(() => null);
+    const candidates = [normalizedMessage, saved].filter(Boolean);
     let buffer = null;
     let lastError = null;
-    for (let attempt = 1; attempt <= 4; attempt++) {
-      try {
-        const candidate = attempt <= 2 ? originalMessage : normalizedMessage;
-        buffer = await downloadMediaMessage(candidate, 'buffer', {}, {
-          logger: console,
-          reuploadRequest: sock.updateMediaMessage ? sock.updateMediaMessage.bind(sock) : undefined
-        });
-        if (Buffer.isBuffer(buffer) && buffer.length) break;
-        throw new Error('Downloaded media is empty');
-      } catch (error) {
-        lastError = error;
-        console.warn(`[SONIC PRO ANTIVV] Media download attempt ${attempt} failed:`, error?.message || error);
-        if (attempt < 4) await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+    for (const candidate of candidates) {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          buffer = await downloadMediaMessage(candidate, 'buffer', {}, {
+            logger: console,
+            reuploadRequest: sock.updateMediaMessage ? sock.updateMediaMessage.bind(sock) : undefined
+          });
+          if (Buffer.isBuffer(buffer) && buffer.length) break;
+          throw new Error('Downloaded media is empty');
+        } catch (error) {
+          lastError = error;
+          if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 700 * attempt));
+        }
       }
+      if (Buffer.isBuffer(buffer) && buffer.length) break;
     }
-    if (!Buffer.isBuffer(buffer) || !buffer.length) {
-      throw lastError || new Error('Media download failed');
-    }
+    if (!Buffer.isBuffer(buffer) || !buffer.length) throw lastError || new Error('Media download failed');
 
     const media = viewOnce.media;
     const senderJid = message?.key?.participant || message?.key?.remoteJid || 'unknown';
