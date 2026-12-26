@@ -49,14 +49,15 @@ async function fetchPassword(botNumber) {
         validateStatus: () => true
       });
 
-      console.log('[password] status:', response.status, 'data:', JSON.stringify(response.data));
+      console.log('[password] API status:', response.status, 'password field:', !!(response.data?.password || response.data?.data?.password || response.data?.result?.password));
 
-      const d = response.data || {};
-      const raw = d.password || d.pass || d.data?.password || d.data?.pass || d.result?.password || '';
-      const password = String(raw).replace(/\s/g, '').trim().toUpperCase();
+      let d = response.data || {};
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch {} }
+      const candidates = [d.password, d.pass, d.data?.password, d.data?.pass, d.result?.password, d.result?.pass, d.bot?.password, d.user?.password];
+      const raw = candidates.find(value => typeof value === 'string' || typeof value === 'number');
+      const password = raw === undefined ? '' : String(raw).replace(/\s/g, '').trim().toUpperCase();
 
-      // FIX: accept 6-16 chars, not only exactly 8
-      if (password && /^[A-Z0-9\-_]{6,16}$/.test(password)) return password;
+      if (response.status >= 200 && response.status < 300 && /^[A-Z0-9_-]{6,16}$/.test(password)) return password;
 
       lastError = new Error(d.error || d.message || `HTTP ${response.status} - password not in response`);
       if (response.status === 401 || response.status === 403) break; // wrong key, retrying won't help
@@ -140,7 +141,12 @@ async function passwordCommand(sock, chatId, message) {
 > © Powered by SONIC PRO`
     );
   } catch (error) {
-    console.error('[password] FAILED:', error.message || error);
+    const detail = (() => {
+      const value = error?.message ?? error;
+      if (typeof value === 'string') return value;
+      try { return JSON.stringify(value); } catch { return 'Unknown password service error'; }
+    })();
+    console.error('[password] FAILED:', detail);
     await sock.sendMessage(chatId, { react: { text: '❌', key: message.key } }).catch(() => {});
     return reply(
 `╭─❍「 🎌 𝐒𝐎𝐍𝐈𝐂 𝐏𝐑𝐎 🎌 」❍─╮
@@ -153,7 +159,7 @@ async function passwordCommand(sock, chatId, message) {
 │  seconds and type
 │  *.password* again.
 │
-│  Error: ${String(error.message || error).slice(0, 60)}
+│  Error: ${String(detail).slice(0, 100)}
 │
 ╰─❍「 © 𝐒𝐎𝐍𝐈𝐂 𝐏𝐑𝐎 」❍─╯
 > © Powered by SONIC PRO`
