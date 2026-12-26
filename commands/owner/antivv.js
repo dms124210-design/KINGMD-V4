@@ -1,4 +1,3 @@
-
 const fs = require('fs');
 const path = require('path');
 const settings = require('../../settings.js');
@@ -151,7 +150,7 @@ function unwrapViewOnce(message) {
 }
 
 // Download and resend the actual media.
-async function revealMedia(sock, chatId, message, viewOnce) {
+async function revealMedia(sock, destinationJid, message, viewOnce, sourceDetails = {}) {
   try {
     const normalizedMessage = {
       ...message,
@@ -176,43 +175,46 @@ async function revealMedia(sock, chatId, message, viewOnce) {
 
     const media = viewOnce.media;
     const type = viewOnce.type;
+    const sourceCaption =
+      `👁️ *VIEW-ONCE MEDIA REVEALED*\n` +
+      `👤 From: ${sourceDetails.sender || 'Unknown sender'}\n` +
+      `📍 Chat: ${sourceDetails.chat || 'Private chat'}${FOOTER}`;
 
-    const options = {
-      mimetype: media.mimetype,
-      caption: undefined
-    };
-
+    // Anti-VV sends the recovered media to the connected WhatsApp account's
+    // own "Message yourself" chat, not back into the sender's conversation.
     if (type === 'imageMessage') {
-      await sock.sendMessage(chatId, {
+      await sock.sendMessage(destinationJid, {
         image: buffer,
         mimetype: media.mimetype || 'image/jpeg',
-        caption: `👁️ *VIEW-ONCE MEDIA REVEALED*${FOOTER}`
+        caption: sourceCaption
       });
 
     } else if (type === 'videoMessage') {
-      await sock.sendMessage(chatId, {
+      await sock.sendMessage(destinationJid, {
         video: buffer,
         mimetype: media.mimetype || 'video/mp4',
-        caption: `👁️ *VIEW-ONCE MEDIA REVEALED*${FOOTER}`
+        caption: sourceCaption
       });
 
     } else if (type === 'audioMessage') {
-      await sock.sendMessage(chatId, {
+      await sock.sendMessage(destinationJid, { text: sourceCaption });
+      await sock.sendMessage(destinationJid, {
         audio: buffer,
         mimetype: media.mimetype || 'audio/ogg',
         ptt: !!media.ptt
       });
 
     } else if (type === 'documentMessage') {
-      await sock.sendMessage(chatId, {
+      await sock.sendMessage(destinationJid, {
         document: buffer,
         mimetype: media.mimetype || 'application/octet-stream',
         fileName: media.fileName || 'revealed-file',
-        caption: `👁️ *VIEW-ONCE DOCUMENT REVEALED*${FOOTER}`
+        caption: sourceCaption
       });
 
     } else if (type === 'stickerMessage') {
-      await sock.sendMessage(chatId, {
+      await sock.sendMessage(destinationJid, { text: sourceCaption });
+      await sock.sendMessage(destinationJid, {
         sticker: buffer
       });
     }
@@ -359,11 +361,23 @@ async function handleIncoming(sock, message) {
 
     await react(sock, chatId, message, '👁️');
 
+    const connectedJid = String(sock.user?.id || '').trim();
+    if (!connectedJid || !connectedJid.includes('@')) {
+      console.error('[SONIC PRO ANTIVV] Cannot determine the connected WhatsApp account JID');
+      return false;
+    }
+    const [selfUser, selfServer] = connectedJid.split('@');
+    const selfJid = `${selfUser.split(':')[0]}@${selfServer}`;
+    const senderJid = message.key.participant || chatId;
+    const senderNumber = String(senderJid).split('@')[0].split(':')[0];
+    const sourceChat = chatId.endsWith('@g.us') ? 'Group chat' : 'Private chat';
+
     const success = await revealMedia(
       sock,
-      chatId,
+      selfJid,
       message,
-      viewOnce
+      viewOnce,
+      { sender: senderNumber, chat: sourceChat }
     );
 
     if (!success) {
