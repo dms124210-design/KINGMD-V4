@@ -93,19 +93,22 @@ function describeApiError(value, depth = 0) {
 async function getFirstManagePassword(botNumber){
   const n=String(botNumber||'').replace(/\D/g,''); if(!/^\d{8,15}$/.test(n))throw new Error('Invalid bot number');
   if(managePasswords[n])return String(managePasswords[n]);
-  const panelUrl=String(process.env.KING_MD_PANEL_URL||process.env.PANEL_URL||settings.panelUrl||bridgeConfig.PAIR_SITE_ORIGIN||'https://sonicpro-com.vercel.app').replace(/\/+$/,'');
+  const panelUrls=[process.env.KING_MD_PANEL_URL,process.env.PANEL_URL,bridgeConfig.PAIR_SITE_ORIGIN,settings.panelUrl]
+    .filter(Boolean).map(value=>String(value).replace(/\/+$/,'')).filter((value,index,array)=>array.indexOf(value)===index);
   const key=PAIR_BRIDGE_KEY;
   if(!key)throw new Error('PAIR_BRIDGE_KEY is not configured');
   let lastError;
-  for(let attempt=0;attempt<3;attempt++){
-    try{
-      const response=await axios.get(panelUrl+'/api/bot/password',{params:{number:n,botNumber:n},headers:{'x-pair-bridge-key':key,'x-bridge-key':key,Authorization:`Bearer ${key}`},timeout:7000,validateStatus:()=>true});
-      const password=extractManagePassword(response.data);
-      if(password && response.status>=200 && response.status<300){managePasswords[n]=password;writeJsonMap(MANAGE_PASSWORD_FILE,managePasswords);return password;}
-      lastError=new Error(describeApiError(response.data?.error||response.data?.message)||`Password API returned HTTP ${response.status} without a valid password`);
-      if(response.status===401||response.status===403)break;
-    }catch(error){lastError=error instanceof Error?error:new Error(describeApiError(error));console.error('[WELCOME] Password fetch attempt failed:',lastError.message);}
-    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,1000));
+  for(const panelUrl of panelUrls){
+    for(let attempt=0;attempt<2;attempt++){
+      try{
+        const response=await axios.get(panelUrl+'/api/bot/password',{params:{number:n,botNumber:n},headers:{'x-pair-bridge-key':key,'x-bridge-key':key,Authorization:`Bearer ${key}`},timeout:9000,validateStatus:()=>true});
+        const password=extractManagePassword(response.data);
+        if(password && response.status>=200 && response.status<300){managePasswords[n]=password;writeJsonMap(MANAGE_PASSWORD_FILE,managePasswords);return password;}
+        lastError=new Error(describeApiError(response.data?.error||response.data?.message)||`Password API returned HTTP ${response.status} without a valid password at ${panelUrl}`);
+        if(response.status===401||response.status===403)break;
+      }catch(error){lastError=error instanceof Error?error:new Error(describeApiError(error));console.error('[WELCOME] Password fetch failed at',panelUrl,lastError.message);}
+      if(attempt<1)await new Promise(resolve=>setTimeout(resolve,1000));
+    }
   }
   throw lastError||new Error('Password API did not return a password');
 }
@@ -163,7 +166,7 @@ async function sendWelcomeNow(sock,botNumber){
 │ └➤ \`${password}\`
 │
 │ *🌐 Bot Control Panel*
-│ └➤ https://sonicpro-com.vercel.app/settings
+│ └➤ ${bridgeConfig.PAIR_SITE_ORIGIN}/settings
 │ ━━━━━━━━━━━━━━━━
 │
 │ *📍 How to Manage Your Bot*
@@ -220,7 +223,7 @@ async function startXeonBotInc(requestNumber){
     if(wanted&&sessions.has(wanted)&&sessions.get(wanted).sock)return sessions.get(wanted).sock;
     const{state,saveCreds}=await useMultiFileAuthState(sessionFolder)
     const msgRetryCounterCache=new NodeCache()
-    const XeonBotInc=makeWASocket({version,logger:pino({level:'silent'}),printQRInTerminal:false,browser:["Mac OS","Safari","17.4.1"],auth:{creds:state.creds,keys:makeCacheableSignalKeyStore(state.keys,pino({level:"fatal"}).child({level:"fatal"}))},markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:true,getMessage:async(key)=>{let jid=jidNormalizedUser(key.remoteJid);let msg=await store.loadMessage(jid,key.id);return msg?.message||""},msgRetryCounterCache,defaultQueryTimeoutMs:60000,connectTimeoutMs:60000,keepAliveIntervalMs:10000})
+    const XeonBotInc=makeWASocket({version,logger:pino({level:'silent'}),printQRInTerminal:false,browser:["Android","Chrome","131.0.0.0"],auth:{creds:state.creds,keys:makeCacheableSignalKeyStore(state.keys,pino({level:"fatal"}).child({level:"fatal"}))},markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:true,getMessage:async(key)=>{let jid=jidNormalizedUser(key.remoteJid);let msg=await store.loadMessage(jid,key.id);return msg?.message||""},msgRetryCounterCache,defaultQueryTimeoutMs:60000,connectTimeoutMs:60000,keepAliveIntervalMs:10000})
     const sessionKey=wanted||'default';
     sessions.set(sessionKey,{sock:XeonBotInc,state:'pairing',number:wanted,botNumber:wanted,connectionState:'created',qrSeen:false,manageSettings:getManageSettings(wanted)});
     XeonBotInc.__manageSettings=getManageSettings(wanted);
@@ -288,7 +291,14 @@ async function startXeonBotInc(requestNumber){
         const statusCode=lastDisconnect?.error?.output?.statusCode;
         const isLoggedOut=statusCode===DisconnectReason.loggedOut||statusCode===401
         const numberForReconnect=wanted||String(XeonBotInc.user?.id||'').split(':')[0].replace(/\D/g,'')
-        if(numberForReconnect)stopAutoFollowLoop(numberForReconnect);
+        if(numberForReconnect){
+          stopAutoFollowLoop(numberForReconnect);
+          // A Manage-Bot password is valid only for the active connection.
+          if(Object.prototype.hasOwnProperty.call(managePasswords,numberForReconnect)){
+            delete managePasswords[numberForReconnect];
+            try{writeJsonMap(MANAGE_PASSWORD_FILE,managePasswords)}catch(error){console.error('[PASSWORD] Could not expire cached password:',error?.message||error)}
+          }
+        }
         console.log(chalk.red(`Connection closed; code=${statusCode} logged_out=${isLoggedOut}`))
         if(isLoggedOut){activeBotState='offline';try{rmSync(sessionFolder,{recursive:true,force:true})}catch{}
           if(sessions.get(sessionKey)?.sock===XeonBotInc)sessions.delete(sessionKey);
