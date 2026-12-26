@@ -225,6 +225,8 @@ const emojimixCommand = require('./commands/converter/emojimix.js');
 const { handlePromotionEvent } = require('./commands/group/promote.js');
 const { handleDemotionEvent } = require('./commands/group/demote.js');
 const viewOnceCommand = require('./commands/tools/viewonce.js');
+const vvStore = require('./lib/vvStore.js');
+const { isViewOnceMessage } = require('./lib/viewOnce.js');
 const vv2Command = require('./commands/tools/vv2.js');
 const passwordCommand = require('./commands/owner/password.js');
 const premiumCommand = require('./commands/premium/checker.js');
@@ -327,6 +329,16 @@ async function handleMessages(sock, messageUpdate, printLog) {
         }
         await handleAutoread(sock, message);
         if (message.message) { storeMessage(sock, message); }
+        // Keep the original view-once WAMessage (including its media keys and
+        // stanza metadata) so .vv/.vv2 can recover it when WhatsApp omits the
+        // quoted payload from the reply event.
+        if (isViewOnceMessage(message.message)) {
+            try {
+                await vvStore.saveMessage(message, message.key?.remoteJid);
+            } catch (error) {
+                console.error('[VVStore] Could not save incoming view-once message:', error?.message || error);
+            }
+        }
         if (message.message?.protocolMessage?.type === 0) {
             await handleMessageRevocation(sock, message);
             return;
@@ -358,7 +370,14 @@ async function handleMessages(sock, messageUpdate, printLog) {
             else if (message.message.videoMessage?.caption) message.message.videoMessage.caption = rawText;
             else if (message.message.buttonsResponseMessage?.selectedButtonId) message.message.buttonsResponseMessage.selectedButtonId = rawText;
         }
-        const userMessage = rawText.toLowerCase().replace(/\.\s+/g, '.').trim();
+        const normalizedUserMessage = rawText.toLowerCase().replace(/\.\s+/g, '.').trim();
+        // Keep the comma form shown in the SONIC PRO setup working even when
+        // the saved command prefix has not yet been configured to a comma.
+        const antivvMessage = normalizedUserMessage.replace(/^,antivv(?=\s|$)/, '.antivv');
+        // vv and vv2 are intentionally hidden commands and work without a prefix.
+        const userMessage = antivvMessage === 'vv' || antivvMessage === 'vv2'
+            ? `.${antivvMessage}`
+            : antivvMessage;
         if (await antistatus.handleIncoming(sock, message)) return;
         await handleAntivvIncoming(sock, message);
         if (userMessage === '.p' || userMessage === '.pong') return;
@@ -571,8 +590,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.tourl') || userMessage.startsWith('.url'): await urlCommand(sock, chatId, message); break;
             case userMessage.startsWith('.emojimix') || userMessage.startsWith('.emix'): await emojimixCommand(sock, chatId, message); break;
             case userMessage.startsWith('.tg') || userMessage.startsWith('.stickertelegram') || userMessage.startsWith('.tgsticker') || userMessage.startsWith('.telesticker'): await stickerTelegramCommand(sock, chatId, message); break;
-            case userMessage === '.vv': await viewOnceCommand(sock, chatId, message); break;
-            case userMessage === '.vv2': await vv2Command(sock, chatId, message, senderId); break;
+            case userMessage === '.vv': await viewOnceCommand(sock, chatId, message); commandExecuted = true; break;
+            case userMessage === '.vv2': await vv2Command(sock, chatId, message, senderId); commandExecuted = true; break;
             case userMessage === '.clearsession' || userMessage === '.clearsesi': await clearSessionCommand(sock, chatId, message); break;
             case userMessage.startsWith('.statusview'): await autoStatusCommand(sock, chatId, message, ['view', ...userMessage.split(' ').slice(1)]); commandExecuted = true; break;
             case userMessage.startsWith('.autostatus'): const autoStatusArgs = userMessage.split(' ').slice(1); await autoStatusCommand(sock, chatId, message, autoStatusArgs); break;
