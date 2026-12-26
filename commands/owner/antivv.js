@@ -1,18 +1,16 @@
 
 const fs = require('fs');
 const path = require('path');
-const settings = require('../../settings.js');
 const { isViewOnceMessage } = require('../../lib/viewOnce.js');
 
 const {
   downloadMediaMessage
 } = require('@whiskeysockets/baileys');
 
-const STATE_FILE = path.join(process.cwd(), 'data', 'antivv.json');
+const STATE_FILE = path.resolve(__dirname, '../../data', 'antivv.json');
 
-const notified = new Set();
 const processed = new Set();
-const processing = new Set();
+const inProgress = new Set();
 
 const FOOTER = `
 
@@ -89,129 +87,86 @@ async function react(sock, chatId, message, emoji) {
 
 // Unwrap WhatsApp view-once and ephemeral messages.
 function unwrapViewOnce(message) {
-  let content = message?.message;
-
-  if (!content) return null;
-
+  let content = message?.message || message;
+  if (!content || typeof content !== 'object') return null;
   let found = false;
-
-  while (content) {
-    if (content.ephemeralMessage?.message) {
-      content = content.ephemeralMessage.message;
-      continue;
-    }
-
-    if (content.viewOnceMessage?.message) {
-      content = content.viewOnceMessage.message;
-      found = true;
-      continue;
-    }
-
-    if (content.viewOnceMessageV2?.message) {
-      content = content.viewOnceMessageV2.message;
-      found = true;
-      continue;
-    }
-
-    if (content.viewOnceMessageV2Extension?.message) {
-      content = content.viewOnceMessageV2Extension.message;
-      found = true;
-      continue;
-    }
-
-    break;
-  }
-
-  if (!found) {
-    try {
-      found = !!isViewOnceMessage(message.message);
-    } catch {}
-  }
-
-  if (!found || !content) return null;
-
-  const supportedTypes = [
-    'imageMessage',
-    'videoMessage',
-    'audioMessage',
-    'documentMessage',
-    'stickerMessage'
+  const wrappers = [
+    'ephemeralMessage',
+    'viewOnceMessage',
+    'viewOnceMessageV2',
+    'viewOnceMessageV2Extension',
+    'documentWithCaptionMessage'
   ];
-
-  for (const type of supportedTypes) {
-    if (content[type]) {
-      return {
-        type,
-        media: content[type],
-        content
-      };
-    }
+  for (let depth = 0; depth < 12; depth++) {
+    const wrapper = wrappers.find((key) => content?.[key]?.message);
+    if (!wrapper) break;
+    if (wrapper.startsWith('viewOnceMessage')) found = true;
+    content = content[wrapper].message;
   }
-
+  if (!found) {
+    try { found = isViewOnceMessage(message?.message || message); } catch {}
+  }
+  if (!found || !content) return null;
+  const supportedTypes = ['imageMessage','videoMessage','audioMessage','documentMessage','stickerMessage'];
+  for (const type of supportedTypes) {
+    if (content[type]) return { type, media: content[type], content };
+  }
   return null;
 }
 
 // Download and resend the actual media.
+function getSelfJid(sock) {
+  const raw = String(sock?.user?.id || sock?.authState?.creds?.me?.id || '').trim();
+  if (!raw) return '';
+  const normalized = raw.replace(/:\d+@/, '@');
+  if (normalized.endsWith('@s.whatsapp.net')) return normalized;
+  const number = normalized.split('@')[0].replace(/\D/g, '');
+  return number ? `${number}@s.whatsapp.net` : '';
+}
+
 async function revealMedia(sock, destinationJid, message, viewOnce) {
   try {
-    // Keep the original WAMessage intact: Baileys needs its original key and
-    // wrapped view-once payload to decrypt the media correctly.
-    const buffer = await downloadMediaMessage(
-      message,
-      'buffer',
-      {},
-      {
-        logger: console,
-        reuploadRequest: sock.updateMediaMessage
-          ? sock.updateMediaMessage.bind(sock)
-          : undefined
+    if (!destinationJid) throw new Error('Could not determine the bot account DM');
+    const normalizedMessage = { ...message, message: viewOnce.content };
+    let buffer = null;
+    let lastError = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        buffer = await downloadMediaMessage(normalizedMessage, 'buffer', {}, {
+          logger: console,
+          reuploadRequest: sock.updateMediaMessage ? sock.updateMediaMessage.bind(sock) : undefined
+        });
+        if (Buffer.isBuffer(buffer) && buffer.length) break;
+        throw new Error('Downloaded media is empty');
+      } catch (error) {
+        lastError = error;
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 800 * attempt));
       }
-    );
-
-    if (!Buffer.isBuffer(buffer) || !buffer.length) {
-      throw new Error('Baileys returned empty view-once media');
     }
+    if (!Buffer.isBuffer(buffer) || !buffer.length) throw lastError || new Error('Media download failed');
 
     const media = viewOnce.media;
-    const type = viewOnce.type;
-    const senderJid = message.key?.participant || message.key?.remoteJid || '';
+    const senderJid = message?.key?.participant || message?.key?.remoteJid || 'unknown';
     const sender = String(senderJid).split('@')[0].split(':')[0];
-    const caption = `👁️ *VIEW-ONCE MEDIA REVEALED*\n👤 From: ${sender || 'Unknown sender'}\n📍 ${message.key?.remoteJid?.endsWith('@g.us') ? 'Group chat' : 'Private chat'}${FOOTER}`;
+    const sourceChat = String(message?.key?.remoteJid || '').endsWith('@g.us') ? 'Group chat' : 'Private chat';
+    const caption = `👁️ *VIEW-ONCE MEDIA REVEALED*\n👤 From: +${sender}\n📍 ${sourceChat}${FOOTER}`;
 
-    // Anti-VV always delivers the actual media to the connected bot account's
-    // own Message yourself chat, not to the sender's chat.
-    if (type === 'imageMessage') {
-      await sock.sendMessage(destinationJid, {
-        image: buffer,
-        mimetype: media.mimetype || 'image/jpeg',
-        caption
-      });
-    } else if (type === 'videoMessage') {
-      await sock.sendMessage(destinationJid, {
-        video: buffer,
-        mimetype: media.mimetype || 'video/mp4',
-        caption
-      });
-    } else if (type === 'audioMessage') {
+    if (viewOnce.type === 'imageMessage') {
+      await sock.sendMessage(destinationJid, { image: buffer, mimetype: media.mimetype || 'image/jpeg', caption });
+    } else if (viewOnce.type === 'videoMessage') {
+      await sock.sendMessage(destinationJid, { video: buffer, mimetype: media.mimetype || 'video/mp4', caption });
+    } else if (viewOnce.type === 'audioMessage') {
       await sock.sendMessage(destinationJid, { text: caption });
-      await sock.sendMessage(destinationJid, {
-        audio: buffer,
-        mimetype: media.mimetype || 'audio/ogg; codecs=opus',
-        ptt: !!media.ptt
-      });
-    } else if (type === 'documentMessage') {
-      await sock.sendMessage(destinationJid, {
-        document: buffer,
-        mimetype: media.mimetype || 'application/octet-stream',
-        fileName: media.fileName || 'view-once-file',
-        caption
-      });
-    } else if (type === 'stickerMessage') {
+      await sock.sendMessage(destinationJid, { audio: buffer, mimetype: media.mimetype || 'audio/ogg; codecs=opus', ptt: !!media.ptt });
+    } else if (viewOnce.type === 'documentMessage') {
+      await sock.sendMessage(destinationJid, { document: buffer, mimetype: media.mimetype || 'application/octet-stream', fileName: media.fileName || 'view-once-file', caption });
+    } else if (viewOnce.type === 'stickerMessage') {
       await sock.sendMessage(destinationJid, { text: caption });
       await sock.sendMessage(destinationJid, { sticker: buffer });
     } else {
-      throw new Error('Unsupported view-once media type: ' + type);
+      throw new Error(`Unsupported view-once media type: ${viewOnce.type}`);
     }
+    console.log('[SONIC PRO ANTIVV] Media delivered to bot DM', JSON.stringify({ messageId: message?.key?.id, mediaType: viewOnce.type, destinationJid }));
     return true;
   } catch (error) {
     console.error('[SONIC PRO ANTIVV REVEAL]', error?.stack || error);
@@ -309,102 +264,39 @@ async function antivvCommand(sock, chatId, message) {
 
 // Automatically reveal incoming view-once media.
 async function handleIncoming(sock, message) {
+  let uniqueId = '';
   try {
     if (!readState().enabled) return false;
-
-    if (
-      !message?.key ||
-      message.key.fromMe ||
-      !message.key.remoteJid
-    ) {
-      return false;
-    }
-
+    if (!message?.key || message.key.fromMe || !message.key.remoteJid) return false;
     const chatId = message.key.remoteJid;
-
-    if (
-      chatId === 'status@broadcast' ||
-      chatId.endsWith('@newsletter')
-    ) {
-      return false;
-    }
+    if (chatId === 'status@broadcast' || chatId.endsWith('@newsletter')) return false;
 
     const viewOnce = unwrapViewOnce(message);
-
     if (!viewOnce) return false;
-
     const messageId = String(message.key.id || '');
-
     if (!messageId) return false;
+    uniqueId = `${chatId}:${messageId}`;
+    if (processed.has(uniqueId) || inProgress.has(uniqueId)) return false;
+    inProgress.add(uniqueId);
 
-    const uniqueId = `${chatId}:${messageId}`;
-
-    if (processed.has(uniqueId) || processing.has(uniqueId)) return false;
-    processing.add(uniqueId);
-
+    const destinationJid = getSelfJid(sock);
+    if (!destinationJid) throw new Error('Connected bot WhatsApp JID is unavailable');
     await react(sock, chatId, message, '👁️');
 
-    const connectedJid = String(sock.user?.id || '').trim();
-    if (!connectedJid || !connectedJid.includes('@')) {
-      processing.delete(uniqueId);
-      console.error('[SONIC PRO ANTIVV] Connected account JID is unavailable');
-      return false;
-    }
-    const selfJid = connectedJid.replace(/:\d+@/, '@');
-    const success = await revealMedia(sock, selfJid, message, viewOnce);
-    processing.delete(uniqueId);
-
+    const success = await revealMedia(sock, destinationJid, message, viewOnce);
     if (!success) {
-      console.error(`[SONIC PRO] Could not reveal view-once media: ${messageId}`);
+      console.error(`[SONIC PRO ANTIVV] Delivery failed; will allow retry for ${messageId}`);
       return false;
     }
 
     processed.add(uniqueId);
-    if (processed.size > 2000) {
-      processed.delete(processed.values().next().value);
-    }
-
-    // Notify owner only once per message.
-    const ownerNumber = String(
-      settings.ownerNumber || ''
-    ).replace(/\D/g, '');
-
-    if (ownerNumber) {
-      const notificationId = `owner:${uniqueId}`;
-
-      if (!notified.has(notificationId)) {
-        notified.add(notificationId);
-
-        const sender = String(
-          message.key.participant || chatId
-        ).split('@')[0].split(':')[0];
-
-        try {
-          await sock.sendMessage(
-            `${ownerNumber}@s.whatsapp.net`,
-            {
-              text:
-                `🔔 *VIEW-ONCE MEDIA REVEALED*\n\n` +
-                `👤 Sender: ${sender}\n` +
-                `📍 Chat: ${chatId.endsWith('@g.us') ? 'Group' : 'Private chat'}\n` +
-                `✅ Status: Successfully revealed.${FOOTER}`
-            }
-          );
-        } catch (error) {
-          console.error('[antivv owner alert]', error.message);
-        }
-      }
-    }
-
+    if (processed.size > 2000) processed.delete(processed.values().next().value);
     return true;
-
   } catch (error) {
-    console.error(
-      '[SONIC PRO ANTIVV]',
-      error?.stack || error
-    );
-
+    console.error('[SONIC PRO ANTIVV]', error?.stack || error);
     return false;
+  } finally {
+    if (uniqueId) inProgress.delete(uniqueId);
   }
 }
 
