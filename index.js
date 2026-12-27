@@ -18,6 +18,7 @@ const { smsg, isUrl, generateMessageTag, getBuffer, getSizeMedia, fetch, await, 
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, generateForwardMessageContent, prepareWAMessageMedia, generateWAMessageFromContent, generateMessageID, downloadContentFromMessage, jidDecode, proto, jidNormalizedUser, makeCacheableSignalKeyStore, delay } = require("@whiskeysockets/baileys")
 const viewOnce = require('./lib/viewOnce.js')
 const vvStore = require('./lib/vvStore.js')
+const companionBrowser = require('./lib/companionBrowser.js')
 const { handleIncoming: handleAntivvIncoming } = require('./commands/owner/antivv.js')
 const VV_DEBUG = /^(1|true|yes|on)$/i.test(String(process.env.VV_DEBUG || ''));
 const vvDebug = (label, data = {}) => { if (VV_DEBUG) console.log(`[VV DEBUG] ${label}`, JSON.stringify(data)); };
@@ -222,7 +223,7 @@ async function startXeonBotInc(requestNumber){
     if(wanted&&sessions.has(wanted)&&sessions.get(wanted).sock)return sessions.get(wanted).sock;
     const{state,saveCreds}=await useMultiFileAuthState(sessionFolder)
     const msgRetryCounterCache=new NodeCache()
-    const XeonBotInc=makeWASocket({version,logger:pino({level:'silent'}),printQRInTerminal:false,browser:["Mac OS","Safari","17.4.1"],auth:{creds:state.creds,keys:makeCacheableSignalKeyStore(state.keys,pino({level:"fatal"}).child({level:"fatal"}))},markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:true,getMessage:async(key)=>{let jid=jidNormalizedUser(key.remoteJid);let msg=await store.loadMessage(jid,key.id);return msg?.message||""},msgRetryCounterCache,defaultQueryTimeoutMs:60000,connectTimeoutMs:60000,keepAliveIntervalMs:10000})
+    const XeonBotInc=makeWASocket({version,logger:pino({level:'silent'}),printQRInTerminal:false,browser:companionBrowser(state.creds),auth:{creds:state.creds,keys:makeCacheableSignalKeyStore(state.keys,pino({level:"fatal"}).child({level:"fatal"}))},markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:true,getMessage:async(key)=>{let jid=jidNormalizedUser(key.remoteJid);let msg=await store.loadMessage(jid,key.id);return msg?.message||""},msgRetryCounterCache,defaultQueryTimeoutMs:60000,connectTimeoutMs:60000,keepAliveIntervalMs:10000})
     const sessionKey=wanted||'default';
     sessions.set(sessionKey,{sock:XeonBotInc,state:'pairing',number:wanted,botNumber:wanted,connectionState:'created',qrSeen:false,manageSettings:getManageSettings(wanted)});
     XeonBotInc.__manageSettings=getManageSettings(wanted);
@@ -232,7 +233,11 @@ async function startXeonBotInc(requestNumber){
       if(!Array.isArray(chatUpdate?.messages))return;
       for(const originalMessage of chatUpdate.messages){
         try{
-          if(!originalMessage?.message)continue;
+          if(!originalMessage?.message){
+            // A view-once that WhatsApp delivered without its media.
+            if(originalMessage?.key?.isViewOnce)await handleAntivvIncoming(XeonBotInc,originalMessage);
+            continue;
+          }
           // Preserve the untouched incoming WAMessage first: view-once media
           // keys and the sender's stanza metadata are needed for decryption.
           const rawKeys = Object.keys(originalMessage.message || {});

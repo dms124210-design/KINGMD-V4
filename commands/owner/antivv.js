@@ -285,6 +285,17 @@ async function handleIncoming(sock, message) {
     const chatId = message.key.remoteJid;
     if (chatId === 'status@broadcast' || chatId.endsWith('@newsletter')) return false;
 
+    if (!message.message && message.key.isViewOnce) {
+      const id = `${chatId}:${message.key.id}`;
+      const destination = getSelfJid(sock);
+      if (!destination || processed.has(id)) return false;
+      processed.add(id);
+      const sender = String(message.key.participant || chatId).split('@')[0].split(':')[0];
+      console.warn('[SONIC PRO ANTIVV] WhatsApp sent this view-once without its media', JSON.stringify({ messageId: message.key.id, chatId }));
+      await sock.sendMessage(destination, { text: `👁️ A view-once from +${sender} arrived, but WhatsApp did not send the media to this linked device.\nUnlink the bot and link it again to receive view-once media.${FOOTER}` });
+      return false;
+    }
+
     const viewOnce = unwrapViewOnce(message);
     if (!viewOnce) { debug('not-view-once', {id: message.key.id || '', keys: Object.keys(message.message || {})}); return false; }
     const messageId = String(message.key.id || '');
