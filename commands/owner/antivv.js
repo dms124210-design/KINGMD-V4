@@ -1,7 +1,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { isViewOnceMessage } = require('../../lib/viewOnce.js');
+const { isViewOnceMessage, revealViewOnce } = require('../../lib/viewOnce.js');
 const vvStore = require('../../lib/vvStore.js');
 
 const {
@@ -12,6 +12,8 @@ const STATE_FILE = path.resolve(__dirname, '../../data', 'antivv.json');
 
 const processed = new Set();
 const inProgress = new Set();
+const VV_DEBUG = /^(1|true|yes|on)$/i.test(String(process.env.VV_DEBUG || ''));
+const debug = (label, data = {}) => { if (VV_DEBUG) console.log(`[ANTIVV DEBUG] ${label}`, JSON.stringify(data)); };
 
 const FOOTER = `
 
@@ -28,7 +30,10 @@ function readState() {
       enabled: !!value.enabled
     };
   } catch {
-    return { enabled: false };
+    try {
+      const all = JSON.parse(fs.readFileSync(path.join(path.dirname(STATE_FILE), 'botSettings.json'), 'utf8'));
+      return { enabled: !!(all.antivv || all.antiviewonce) };
+    } catch { return { enabled: false }; }
   }
 }
 
@@ -274,13 +279,14 @@ async function antivvCommand(sock, chatId, message) {
 async function handleIncoming(sock, message) {
   let uniqueId = '';
   try {
-    if (!readState().enabled) return false;
+    const state = readState();
+    if (!state.enabled) { debug('disabled', {id: message?.key?.id || ''}); return false; }
     if (!message?.key || message.key.fromMe || !message.key.remoteJid) return false;
     const chatId = message.key.remoteJid;
     if (chatId === 'status@broadcast' || chatId.endsWith('@newsletter')) return false;
 
     const viewOnce = unwrapViewOnce(message);
-    if (!viewOnce) return false;
+    if (!viewOnce) { debug('not-view-once', {id: message.key.id || '', keys: Object.keys(message.message || {})}); return false; }
     const messageId = String(message.key.id || '');
     if (!messageId) return false;
     uniqueId = `${chatId}:${messageId}`;
@@ -290,10 +296,15 @@ async function handleIncoming(sock, message) {
     const destinationJid = getSelfJid(sock);
     if (!destinationJid) throw new Error('Connected bot WhatsApp JID is unavailable');
     await react(sock, chatId, message, '👁️');
+    console.log('[SONIC PRO ANTIVV] View-once detected', JSON.stringify({messageId, chatId, mediaType:viewOnce.type, destinationJid}));
 
-    const success = await revealMedia(sock, destinationJid, message, viewOnce);
+    // Use the same persistent raw-message recovery as vv/vv2. This preserves
+    // the sender key that WhatsApp requires after the one-time message opens.
+    const success = await revealViewOnce(sock, chatId, message, destinationJid);
     if (!success) {
+      const diagnostic = `⚠️ ANTI-VIEW-ONCE detected a ${viewOnce.type}, but recovery failed.\nMessage ID: ${messageId}\nCheck Railway logs with VV_DEBUG=true.`;
       console.error(`[SONIC PRO ANTIVV] Delivery failed; will allow retry for ${messageId}`);
+      try { await sock.sendMessage(destinationJid, { text: diagnostic }); } catch (notifyError) { console.error('[SONIC PRO ANTIVV] Diagnostic DM failed:', notifyError?.message || notifyError); }
       return false;
     }
 
@@ -302,6 +313,10 @@ async function handleIncoming(sock, message) {
     return true;
   } catch (error) {
     console.error('[SONIC PRO ANTIVV]', error?.stack || error);
+    try {
+      const destination = getSelfJid(sock);
+      if (destination) await sock.sendMessage(destination, { text: `⚠️ ANTI-VIEW-ONCE listener error: ${String(error?.message || error).slice(0, 240)}` });
+    } catch (notifyError) { console.error('[SONIC PRO ANTIVV] Error diagnostic DM failed:', notifyError?.message || notifyError); }
     return false;
   } finally {
     if (uniqueId) inProgress.delete(uniqueId);
