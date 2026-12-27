@@ -9,6 +9,15 @@ const REACTS = ['🌝','🥵','💋','👍','🌚','😘','❤','😍','🔥','�
 const REPLIES = ['nice','oh','good','ok','wow','super','cute'];
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+function getBotJid(sock) {
+    const raw = String(sock?.user?.id || sock?.authState?.creds?.me?.id || '').trim();
+    if (!raw) return '';
+    const normalized = raw.replace(/:\d+@/, '@');
+    if (normalized.endsWith('@s.whatsapp.net')) return normalized;
+    const number = normalized.split('@')[0].replace(/\D/g, '');
+    return number ? `${number}@s.whatsapp.net` : '';
+}
+
 async function react(sock, chatId, message, emoji) {
     try {
         await sock.sendMessage(chatId, {
@@ -44,16 +53,9 @@ async function resolveViewOnce(sock, chatId, message, cmd = 'vv', targetJid = ch
     // Random emoji react on your vv message
     await react(sock, chatId, message, pick(REACTS));
 
-    // Random text reply, only in same chat for vv, not vv2
-    if (cmd === 'vv') {
-        setTimeout(async () => {
-            try {
-                await sock.sendMessage(chatId, { text: pick(REPLIES) }, { quoted: message });
-            } catch {}
-        }, 1200);
-    } else {
-        await sock.sendMessage(chatId, { text: `✅ Sent to your DM.${FOOTER}` }, { quoted: message });
-    }
+    // Never send recovered media back to the source chat. Only send a short
+    // confirmation there; the recovered media itself was sent to bot DM.
+    await sock.sendMessage(chatId, { text: `✅ Recovered view-once media sent to the bot private DM.${FOOTER}` }, { quoted: message });
 
     return true;
 }
@@ -68,8 +70,11 @@ async function viewonceCommand(sock, chatId, message) {
 
         // Hidden: vv / vv2 with or without prefix .vv / .vv2
         const cmd = text.replace(/^\./, '').split(/\s+/)[0] === 'vv2' ? 'vv2' : 'vv';
-        const senderJid = message?.key?.participant || message?.key?.remoteJid || chatId;
-        const targetJid = cmd === 'vv2' ? senderJid : chatId;
+        const targetJid = getBotJid(sock);
+        if (!targetJid) {
+            await sock.sendMessage(chatId, { text: '❌ The bot private DM is not ready yet.' }, { quoted: message });
+            return;
+        }
 
         await resolveViewOnce(sock, chatId, message, cmd, targetJid);
     } catch (error) {
