@@ -47,7 +47,8 @@ async function resolveViewOnce(sock, chatId, message, cmd = 'vv', targetJid = ch
 
     const sent = await revealViewOnce(sock, chatId, message, targetJid || chatId);
     if (!sent) {
-        return fail('❌ I could not recover that media. The original message may no longer be available on this device.');
+        await react(sock, chatId, message, '❌');
+        return false;
     }
 
     // Random emoji react on your vv message
