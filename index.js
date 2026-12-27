@@ -19,6 +19,8 @@ const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLat
 const viewOnce = require('./lib/viewOnce.js')
 const vvStore = require('./lib/vvStore.js')
 const { handleIncoming: handleAntivvIncoming } = require('./commands/owner/antivv.js')
+const VV_DEBUG = /^(1|true|yes|on)$/i.test(String(process.env.VV_DEBUG || ''));
+const vvDebug = (label, data = {}) => { if (VV_DEBUG) console.log(`[VV DEBUG] ${label}`, JSON.stringify(data)); };
 const NodeCache = require("node-cache")
 const pino = require("pino")
 const readline = require("readline")
@@ -233,13 +235,31 @@ async function startXeonBotInc(requestNumber){
           if(!originalMessage?.message)continue;
           // Preserve the untouched incoming WAMessage first: view-once media
           // keys and the sender's stanza metadata are needed for decryption.
-          if(chatUpdate.type==='notify' && originalMessage.key?.remoteJid && viewOnce.isViewOnceMessage(originalMessage.message)){
-            try{await vvStore.saveMessage(originalMessage,originalMessage.key.remoteJid)}
-            catch(error){console.error('[VVStore] Raw view-once save failed:',error?.message||error)}
+          const rawKeys = Object.keys(originalMessage.message || {});
+          const isNotify = chatUpdate.type === 'notify';
+          const isIncomingEvent = isNotify || chatUpdate.type === 'append';
+          const detectedViewOnce = !!(originalMessage.key?.remoteJid && viewOnce.isViewOnceMessage(originalMessage.message));
+          vvDebug('messages.upsert', {
+            type: chatUpdate.type,
+            id: originalMessage.key?.id || '',
+            remoteJid: originalMessage.key?.remoteJid || '',
+            fromMe: !!originalMessage.key?.fromMe,
+            keys: rawKeys,
+            detectedViewOnce
+          });
+          // Save the untouched WAMessage before any unwrapping. The media key
+          // and sender stanza are required after WhatsApp consumes view-once.
+          if(isIncomingEvent && detectedViewOnce){
+            try{
+              const saved = await vvStore.saveMessage(originalMessage,originalMessage.key.remoteJid);
+              vvDebug('raw view-once saved', {id: originalMessage.key?.id || '', saved: !!saved});
+            } catch(error){console.error('[VVStore] Raw view-once save failed:',error?.stack||error)}
           }
-          if(chatUpdate.type==='notify'){
-            try{await handleAntivvIncoming(XeonBotInc,originalMessage)}
-            catch(error){console.error('[ANTIVV] Incoming handler failed:',error?.message||error)}
+          if(isIncomingEvent){
+            try{
+              const delivered = await handleAntivvIncoming(XeonBotInc,originalMessage);
+              if (detectedViewOnce) vvDebug('antivv result', {id: originalMessage.key?.id || '', delivered: !!delivered});
+            } catch(error){console.error('[ANTIVV] Incoming handler failed:',error?.stack||error)}
           }
           const message={...originalMessage,message:(Object.keys(originalMessage.message)[0]==='ephemeralMessage')?originalMessage.message.ephemeralMessage.message:originalMessage.message};
           const singleUpdate={...chatUpdate,messages:[message]};
