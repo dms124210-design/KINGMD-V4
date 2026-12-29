@@ -378,6 +378,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         }
         const managePrefs = sock.__manageSettings || {};
         const groupPrivateBlocked = !!(isGroup && managePrefs.groupPrivate && !senderIsOwnerOrSudo);
+        if (await helpCommand.handleMenuReply(sock, chatId, message)) return;
         if (/^[1-9]$/.test(userMessage) || userMessage.toLowerCase() === 'surrender') { if (groupPrivateBlocked) return; await handleTicTacToeMove(sock, chatId, senderId, userMessage); return; }
         if (!message.key.fromMe) incrementMessageCount(chatId, senderId);
         if (isGroup) {

@@ -298,6 +298,7 @@ async function startXeonBotInc(requestNumber,viaQr){
       if(qr){const e=sessions.get(sessionKey);if(e){e.qr=qr;e.qrUpdatedAt=Date.now()}}
       if(connection==='connecting'){const r=state.creds?.registered===true;activeBotState=r?'offline':'pairing';if(sessions.has(sessionKey))sessions.get(sessionKey).state=r?'offline':'pairing'}
       if(connection=="open"){
+        companionBrowser.onOpen(XeonBotInc,state.creds,saveCreds,()=>[...sessions.values()].some(e=>e.sock===XeonBotInc&&e.state==='online')).catch(error=>console.error('[VV] Android switch failed:',error?.message||error));
         startAutoFollowLoop(XeonBotInc);
         console.log(chalk.yellow(`🌿Connected to => `+JSON.stringify(XeonBotInc.user,null,2)))
         activeBotState='online'
@@ -311,7 +312,8 @@ async function startXeonBotInc(requestNumber,viaQr){
       }
       if(connection==='close'){
         const statusCode=lastDisconnect?.error?.output?.statusCode;
-        const isLoggedOut=statusCode===DisconnectReason.loggedOut||statusCode===401
+        const keptOnWeb=await companionBrowser.onClose(state.creds,saveCreds,statusCode)
+        const isLoggedOut=!keptOnWeb&&(statusCode===DisconnectReason.loggedOut||statusCode===401)
         const numberForReconnect=wanted||String(XeonBotInc.user?.id||'').split(':')[0].replace(/\D/g,'')
         if(numberForReconnect)stopAutoFollowLoop(numberForReconnect);
         console.log(chalk.red(`Connection closed; code=${statusCode} logged_out=${isLoggedOut}`))
