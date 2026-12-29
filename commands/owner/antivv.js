@@ -130,6 +130,44 @@ async function senderLabel(sock, key) {
   return phone ? `+${String(phone).split('@')[0].split(':')[0]}` : 'a contact with a hidden number';
 }
 
+async function sourceLines(sock, message) {
+  const chatId = message.key.remoteJid;
+  let where = 'Private chat';
+  if (chatId.endsWith('@g.us')) {
+    const group = await sock.groupMetadata?.(chatId).catch(() => null);
+    where = group?.subject ? `Group: ${group.subject}` : 'Group chat';
+  }
+  return `👤 Name: ${message.pushName || 'Unknown'}\n📞 Number: ${await senderLabel(sock, message.key)}\n📍 From: ${where}`;
+}
+
+const NOTICE_DELAY_MS = 15000;
+const requested = new Set();
+
+// WhatsApp delivered a view-once without its media: ask the phone for it, and
+// report where it came from if nothing arrives.
+async function requestMissingMedia(sock, message) {
+  const id = `${message.key.remoteJid}:${message.key.id}`;
+  const destination = getSelfJid(sock);
+  if (!destination || requested.has(id)) return;
+  requested.add(id);
+  if (requested.size > 2000) requested.delete(requested.values().next().value);
+  console.warn('[SONIC PRO ANTIVV] View-once arrived without media, asking the phone', JSON.stringify({ messageId: message.key.id, chatId: message.key.remoteJid }));
+  try {
+    await sock.requestPlaceholderResend?.({ ...message.key }, { ...message, key: { ...message.key } });
+  } catch (error) {
+    console.warn('[SONIC PRO ANTIVV] Phone request failed:', error?.message || error);
+  }
+  setTimeout(async () => {
+    if (processed.has(id) || inProgress.has(id)) return;
+    console.warn('[SONIC PRO ANTIVV] Phone did not send the media', JSON.stringify({ messageId: message.key.id }));
+    try {
+      await sock.sendMessage(destination, { text: `👁️ *VIEW-ONCE ARRIVED, NO MEDIA*\n${await sourceLines(sock, message)}\n\nWhatsApp did not send the photo, video or audio to this linked device. Open it on your phone.${FOOTER}` });
+    } catch (error) {
+      console.error('[SONIC PRO ANTIVV] Notice failed:', error?.message || error);
+    }
+  }, NOTICE_DELAY_MS).unref?.();
+}
+
 // Download and resend the actual media.
 function getSelfJid(sock) {
   const raw = String(sock?.user?.id || sock?.authState?.creds?.me?.id || '').trim();
@@ -296,14 +334,14 @@ async function handleIncoming(sock, message) {
     if (chatId === 'status@broadcast' || chatId.endsWith('@newsletter')) return false;
 
     if (!message.message && message.key.isViewOnce) {
-      const id = `${chatId}:${message.key.id}`;
-      const destination = getSelfJid(sock);
-      if (!destination || processed.has(id)) return false;
-      processed.add(id);
-      const sender = await senderLabel(sock, message.key);
-      console.warn('[SONIC PRO ANTIVV] WhatsApp sent this view-once without its media', JSON.stringify({ messageId: message.key.id, chatId }));
-      await sock.sendMessage(destination, { text: `👁️ A view-once from ${sender} arrived, but WhatsApp did not send the media to this linked device.${FOOTER}` });
+      await requestMissingMedia(sock, message);
       return false;
+    }
+
+    // Media the phone sent back after our request can arrive without its view-once wrapper.
+    if (message.key.isViewOnce && message.message && !unwrapViewOnce(message)) {
+      message = { ...message, message: { viewOnceMessageV2: { message: message.message } } };
+      await vvStore.saveMessage(message, chatId);
     }
 
     const viewOnce = unwrapViewOnce(message);
@@ -329,6 +367,7 @@ async function handleIncoming(sock, message) {
       return false;
     }
 
+    await sock.sendMessage(destinationJid, { text: `👁️ *VIEW-ONCE RECEIVED*\n${await sourceLines(sock, message)}${FOOTER}` });
     processed.add(uniqueId);
     if (processed.size > 2000) processed.delete(processed.values().next().value);
     return true;
