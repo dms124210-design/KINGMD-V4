@@ -215,11 +215,19 @@ async function sendWelcomeNow(sock,botNumber){
     return false;
   }finally{welcomeSending.delete(n)}
 }
+// Asked once an hour rather than on every start and reconnect.
+let baileysVersion=null,baileysVersionAt=0;
+async function getBaileysVersion(){
+  if(baileysVersion&&Date.now()-baileysVersionAt<60*60*1000)return baileysVersion;
+  const{version,isLatest}=await fetchLatestBaileysVersion({signal:AbortSignal.timeout(3000)});
+  if(isLatest){baileysVersion=version;baileysVersionAt=Date.now()}
+  return version;
+}
 async function startXeonBotInc(requestNumber,viaQr){
   const wanted=String(requestNumber||'').replace(/\D/g,'');
   const sessionFolder=wanted?path.join(__dirname,'sessions',wanted):path.join(__dirname,'session');
   try{
-    let{version}=await fetchLatestBaileysVersion()
+    const version=await getBaileysVersion()
     if(wanted&&sessions.has(wanted)&&sessions.get(wanted).sock)return sessions.get(wanted).sock;
     const{state,saveCreds}=await useMultiFileAuthState(sessionFolder)
     const msgRetryCounterCache=new NodeCache()
@@ -236,6 +244,8 @@ async function startXeonBotInc(requestNumber,viaQr){
           if(!originalMessage?.message){
             // A view-once that WhatsApp delivered without its media.
             if(originalMessage?.key?.isViewOnce)await handleAntivvIncoming(XeonBotInc,originalMessage);
+            // Stub type 2 is a message WhatsApp delivered with nothing readable in it.
+            else if(originalMessage?.messageStubType===2)console.log('[VV] Message arrived without content',JSON.stringify({id:originalMessage.key?.id,chatId:originalMessage.key?.remoteJid,reason:originalMessage.messageStubParameters}));
             continue;
           }
           // Preserve the untouched incoming WAMessage first: view-once media
@@ -326,7 +336,8 @@ async function startXeonBotInc(requestNumber,viaQr){
           if(!wanted){const target=path.join(__dirname,'sessions',numberForReconnect);if(existsSync(sessionFolder)&&!existsSync(path.join(target,'creds.json'))){try{fs.cpSync(sessionFolder,target,{recursive:true});rmSync(sessionFolder,{recursive:true,force:true})}catch(error){console.error('[QR] Could not move session:',error.message)}}}
           if(sessions.get(sessionKey)?.sock===XeonBotInc)sessions.delete(sessionKey);
           if(sessions.get(numberForReconnect)?.sock===XeonBotInc)sessions.delete(numberForReconnect);
-          scheduleSessionReconnect(numberForReconnect,statusCode===515)}
+          // The switch to Android is our own disconnect, so there is nothing to back off from.
+          scheduleSessionReconnect(numberForReconnect,statusCode===515||!!state.creds?.androidTrial)}
       }
     })
     const antiCallNotified=new Set();

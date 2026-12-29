@@ -3,7 +3,6 @@ const fs = require('fs');
 const path = require('path');
 const { getVersion } = require('../../lib/version.js');
 const prefixTools = require('../owner/prefix.js');
-const { proto, generateWAMessageFromContent, prepareWAMessageMedia } = require('@whiskeysockets/baileys');
 
 const WEBSITE = 'https://sonicpro-com.vercel.app';
 
@@ -75,34 +74,11 @@ function getImagePath(sock) {
   return custom && fs.existsSync(custom) ? custom : def;
 }
 
-async function sendWithImage(sock, chatId, message, caption, sender, withButtons = false) {
+// Plain image and caption: WhatsApp showed only the reaction for the button
+// message this used to send, and did not report an error.
+async function sendWithImage(sock, chatId, message, caption, sender) {
   const imagePath = getImagePath(sock);
-  const hasImage = fs.existsSync(imagePath);
-  if (withButtons) {
-    try {
-      let header = { title: '', subtitle: '', hasMediaAttachment: false };
-      if (hasImage) {
-        const media = await prepareWAMessageMedia({ image: fs.readFileSync(imagePath) }, { upload: sock.waUploadToServer });
-        header = { title: '', subtitle: '', hasMediaAttachment: true, imageMessage: media.imageMessage };
-      }
-      const interactive = proto.Message.InteractiveMessage.create({
-        header,
-        body: proto.Message.InteractiveMessage.Body.create({ text: caption }),
-        footer: proto.Message.InteractiveMessage.Footer.create({ text: '© powered by SONIC PRO' }),
-        contextInfo: { mentionedJid: [sender] },
-        nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
-          buttons: [
-            { name: 'quick_reply', buttonParamsJson: JSON.stringify({ display_text: '⚡ Ping', id: 'menu_ping' }) },
-            { name: 'quick_reply', buttonParamsJson: JSON.stringify({ display_text: '⚙️ Settings', id: 'menu_settings' }) }
-          ]
-        })
-      });
-      const msg = generateWAMessageFromContent(chatId, { viewOnceMessage: { message: { interactiveMessage: interactive } } }, { quoted: message, userJid: sock.user?.id });
-      await sock.relayMessage(chatId, msg.message, { messageId: msg.key.id });
-      return msg;
-    } catch (e) { console.error('Menu buttons failed, fallback:', e.message); }
-  }
-  if (hasImage) return sock.sendMessage(chatId, { image: fs.readFileSync(imagePath), caption, mentions: [sender] }, { quoted: message });
+  if (fs.existsSync(imagePath)) return sock.sendMessage(chatId, { image: fs.readFileSync(imagePath), caption, mentions: [sender] }, { quoted: message });
   return sock.sendMessage(chatId, { text: caption, mentions: [sender] }, { quoted: message });
 }
 
@@ -180,7 +156,7 @@ ${list}╚══════════════════╝
 💬 *ʀᴇᴘʟʏ ᴡɪᴛʜ ᴀ ɴᴜᴍʙᴇʀ ᴛᴏ ᴏᴘᴇɴ ɪᴛꜱ ᴄᴀᴛᴇɢᴏʀʏ (1-${CATEGORIES.length})*
 ${readmore}> © powered by SONIC PRO`;
 
-  const sent = await sendWithImage(sock, chatId, message, caption, sender, true);
+  const sent = await sendWithImage(sock, chatId, message, caption, sender);
   if (sent?.key?.id) global.__sonicMenus.set(chatId + ':' + sender, { id: sent.key.id, time: Date.now() });
   return sent;
 }
