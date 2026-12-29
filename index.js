@@ -27,7 +27,7 @@ const pino = require("pino")
 const readline = require("readline")
 const { parsePhoneNumber } = require("libphonenumber-js")
 const { PHONENUMBER_MCC } = require('@whiskeysockets/baileys/lib/Utils/generics')
-const { rmSync, existsSync } = require('fs')
+const { rmSync, existsSync, mkdirSync } = require('fs')
 const { join } = require('path')
 const store = require('./lib/lightweight_store.js')
 store.readFromFile()
@@ -219,11 +219,19 @@ async function sendWelcomeNow(sock,botNumber){
 let baileysVersion=null,baileysVersionAt=0;
 async function getBaileysVersion(){
   if(baileysVersion&&Date.now()-baileysVersionAt<60*60*1000)return baileysVersion;
-  const{version,isLatest}=await fetchLatestBaileysVersion({signal:AbortSignal.timeout(3000)});
+  const{version,isLatest}=await fetchLatestBaileysVersion();
   if(isLatest){baileysVersion=version;baileysVersionAt=Date.now()}
   return version;
 }
-async function startXeonBotInc(requestNumber,viaQr){
+// Two sockets for one number share a session folder, and closing one deletes the
+// other's login. Callers that arrive while a socket is being made share it.
+const startingSockets=new Map();
+function startXeonBotInc(requestNumber,viaQr){
+  const key=String(requestNumber||'').replace(/\D/g,'');
+  if(!startingSockets.has(key))startingSockets.set(key,createSocket(requestNumber,viaQr).finally(()=>startingSockets.delete(key)));
+  return startingSockets.get(key);
+}
+async function createSocket(requestNumber,viaQr){
   const wanted=String(requestNumber||'').replace(/\D/g,'');
   const sessionFolder=wanted?path.join(__dirname,'sessions',wanted):path.join(__dirname,'session');
   try{
@@ -236,7 +244,12 @@ async function startXeonBotInc(requestNumber,viaQr){
     sessions.set(sessionKey,{sock:XeonBotInc,state:'pairing',number:wanted,botNumber:wanted,connectionState:'created',qrSeen:false,manageSettings:getManageSettings(wanted)});
     XeonBotInc.__manageSettings=getManageSettings(wanted);
     activeSocket=XeonBotInc;if(wanted)activeBotNumber=wanted;
-    XeonBotInc.ev.on('creds.update',saveCreds);store.bind(XeonBotInc.ev)
+    XeonBotInc.ev.on('creds.update',async()=>{
+      const holder=sessions.get(sessionKey);
+      if(holder&&holder.sock!==XeonBotInc)return; // a replaced socket must not overwrite the new login
+      try{if(holder)mkdirSync(sessionFolder,{recursive:true});await saveCreds()}
+      catch(error){console.error('[SESSION] Could not save the login:',error?.message||error)}
+    });store.bind(XeonBotInc.ev)
     XeonBotInc.ev.on('messages.upsert',async chatUpdate=>{
       if(!Array.isArray(chatUpdate?.messages))return;
       for(const originalMessage of chatUpdate.messages){
@@ -327,6 +340,8 @@ async function startXeonBotInc(requestNumber,viaQr){
         const numberForReconnect=wanted||String(XeonBotInc.user?.id||'').split(':')[0].replace(/\D/g,'')
         if(numberForReconnect)stopAutoFollowLoop(numberForReconnect);
         console.log(chalk.red(`Connection closed; code=${statusCode} logged_out=${isLoggedOut}`))
+        const holder=sessions.get(sessionKey)||sessions.get(numberForReconnect);
+        if(holder&&holder.sock!==XeonBotInc)return; // replaced: leave the new socket's session alone
         if(isLoggedOut){activeBotState='offline';try{rmSync(sessionFolder,{recursive:true,force:true})}catch{}
           if(sessions.get(sessionKey)?.sock===XeonBotInc)sessions.delete(sessionKey);
           if(numberForReconnect&&sessions.get(numberForReconnect)?.sock===XeonBotInc)sessions.delete(numberForReconnect);
