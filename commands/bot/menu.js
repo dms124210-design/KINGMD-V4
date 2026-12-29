@@ -3,6 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const { getVersion } = require('../../lib/version.js');
 const prefixTools = require('../owner/prefix.js');
+const { proto, generateWAMessageFromContent, prepareWAMessageMedia } = require('@whiskeysockets/baileys');
+
+const WEBSITE = 'https://sonicpro-com.vercel.app';
 
 const CATEGORIES = [
   ['owner','👑 OWNER','mode prefix settings password info menutag usagetip setprefix delprefix setpp setbotbio autobio autostatus statusview autotyping autorecording autoreact anticall antidelete antivv antiviewonce antideletestatus addsudo delsudo sudolist block unblock ban unban save schedulestatus reshare chatbot clearsession cleartmp pair checkidch archive unarchive chatpin unpin markread markunread unmutechat profilename fullphoto removephoto join listgc edit forward getprivacy lastseen mypp mystatus read groupadd privacy'],
@@ -24,46 +27,83 @@ const CATEGORIES = [
 
 if (!global.__sonicMenus) global.__sonicMenus = new Map();
 
-function getText(message) {
-  return message.message?.conversation || message.message?.extendedTextMessage?.text || '';
+function getText(message) { return message.message?.conversation || message.message?.extendedTextMessage?.text || ''; }
+function getQuotedId(message) { return message.message?.extendedTextMessage?.contextInfo?.stanzaId || ''; }
+function getButtonId(message) {
+  const m = message.message || {};
+  let id = m.buttonsResponseMessage?.selectedButtonId || m.templateButtonReplyMessage?.selectedId || '';
+  const params = m.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
+  if (!id && params) { try { id = JSON.parse(params).id || ''; } catch {} }
+  return id;
 }
-function getQuotedId(message) {
-  return message.message?.extendedTextMessage?.contextInfo?.stanzaId || '';
+
+// Find ping.js / settings.js anywhere inside commands folder
+function findFile(dir, names) {
+  try {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        const found = findFile(full, names);
+        if (found) return found;
+      } else if (names.includes(entry.name.toLowerCase())) return full;
+    }
+  } catch {}
+  return null;
 }
+function loadCommand(fileNames, exportNames = []) {
+  const commandsDir = path.join(__dirname, '..');
+  const file = findFile(commandsDir, fileNames);
+  if (!file) return null;
+  try {
+    const mod = require(file);
+    if (typeof mod === 'function') return mod;
+    for (const n of exportNames) if (typeof mod?.[n] === 'function') return mod[n];
+    return Object.values(mod || {}).find(v => typeof v === 'function') || null;
+  } catch (e) { console.error('Load command failed:', file, e.message); return null; }
+}
+
 async function reactFirst(sock, chatId, message) {
   try {
     const reacts = ["✅","📋","🔮","👾","🤖"];
     await sock.sendMessage(chatId, { react: { text: reacts[Math.floor(Math.random()*reacts.length)], key: message.key } });
   } catch {}
 }
-async function sendWithImage(sock, chatId, message, caption, sender, withButtons = false) {
+function getImagePath(sock) {
   const botNumber = String(sock.user?.id || '').split(':')[0].replace(/\D/g, '');
-  const customPicture = botNumber ? path.join(__dirname, '../../data/managebot-profile-pictures', botNumber + '.jpg') : '';
-  const defaultPicture = path.join(__dirname, '../../assets/menu.jpeg');
-  const imagePath = customPicture && fs.existsSync(customPicture) ? customPicture : defaultPicture;
+  const custom = botNumber ? path.join(__dirname, '../../data/managebot-profile-pictures', botNumber + '.jpg') : '';
+  const def = path.join(__dirname, '../../assets/menu.jpeg');
+  return custom && fs.existsSync(custom) ? custom : def;
+}
 
-  const buttons = withButtons ? [
-    { buttonId: 'menu_ping', buttonText: { displayText: '⚡ Ping' }, type: 1 },
-    { buttonId: 'menu_settings', buttonText: { displayText: '⚙️ Settings' }, type: 1 }
-  ] : undefined;
-
-  const contextInfo = {
-    mentionedJid: [sender],
-    externalAdReply: {
-      title: 'SONIC PRO V4',
-      body: 'Tap to view channel 🦁',
-      mediaType: 1,
-      thumbnailUrl: 'https://sonicpro-com.vercel.app/favicon.ico',
-      sourceUrl: 'https://whatsapp.com/channel/0029Vb9AwScF6sn47ClubG1Z',
-      showAdAttribution: false,
-      renderLargerThumbnail: false
-    }
-  };
-
-  if (fs.existsSync(imagePath)) {
-    return sock.sendMessage(chatId, { image: fs.readFileSync(imagePath), caption, footer: '© powered by SONIC PRO', buttons, headerType: 4, mentions:[sender], contextInfo }, { quoted: message });
+async function sendWithImage(sock, chatId, message, caption, sender, withButtons = false) {
+  const imagePath = getImagePath(sock);
+  const hasImage = fs.existsSync(imagePath);
+  if (withButtons) {
+    try {
+      let header = { title: '', subtitle: '', hasMediaAttachment: false };
+      if (hasImage) {
+        const media = await prepareWAMessageMedia({ image: fs.readFileSync(imagePath) }, { upload: sock.waUploadToServer });
+        header = { title: '', subtitle: '', hasMediaAttachment: true, imageMessage: media.imageMessage };
+      }
+      const interactive = proto.Message.InteractiveMessage.create({
+        header,
+        body: proto.Message.InteractiveMessage.Body.create({ text: caption }),
+        footer: proto.Message.InteractiveMessage.Footer.create({ text: '© powered by SONIC PRO' }),
+        contextInfo: { mentionedJid: [sender] },
+        nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
+          buttons: [
+            { name: 'quick_reply', buttonParamsJson: JSON.stringify({ display_text: '⚡ Ping', id: 'menu_ping' }) },
+            { name: 'quick_reply', buttonParamsJson: JSON.stringify({ display_text: '⚙️ Settings', id: 'menu_settings' }) }
+          ]
+        })
+      });
+      const msg = generateWAMessageFromContent(chatId, { viewOnceMessage: { message: { interactiveMessage: interactive } } }, { quoted: message, userJid: sock.user?.id });
+      await sock.relayMessage(chatId, msg.message, { messageId: msg.key.id });
+      return msg;
+    } catch (e) { console.error('Menu buttons failed, fallback:', e.message); }
   }
-  return sock.sendMessage(chatId, { text: caption, footer: '© powered by SONIC PRO', buttons, headerType: 1, mentions:[sender], contextInfo }, { quoted: message });
+  if (hasImage) return sock.sendMessage(chatId, { image: fs.readFileSync(imagePath), caption, mentions: [sender] }, { quoted: message });
+  return sock.sendMessage(chatId, { text: caption, mentions: [sender] }, { quoted: message });
 }
 
 async function sendCategory(sock, chatId, message, index) {
@@ -73,12 +113,12 @@ async function sendCategory(sock, chatId, message, index) {
   const [key, title, cmds] = CATEGORIES[index];
   const list = cmds.split(' ');
   let lines = '';
-  for (let i = 0; i < list.length; i += 2) {
-    lines += `║ ➤ *${prefix}${list[i]}*` + (list[i+1] ? `  ➤ *${prefix}${list[i+1]}*\n` : '\n');
-  }
+  for (let i = 0; i < list.length; i += 2) lines += `║ ➤ *${prefix}${list[i]}*` + (list[i+1] ? `  ➤ *${prefix}${list[i+1]}*\n` : '\n');
   const caption = `*Hey @${sender.split('@')[0]}* 👋
 ╔══════════════════╗
 ║     *SONIC PRO*
+╠══════════════════╣
+║ 🌐 ${WEBSITE}
 ╚══════════════════╝
 
 ╔══════════════════╗
@@ -93,13 +133,11 @@ Back: *${prefix}menu*
 
 async function helpCommand(sock, chatId, message, custom = {}) {
   await reactFirst(sock, chatId, message);
-
   const sender = message.key.participant || message.key.remoteJid;
   const prefix = prefixTools.getPrefix() || '.';
   const startTime = Date.now();
   const text = getText(message);
   const arg = (custom.category || custom.args?.[0] || text.trim().split(/\s+/)[1] || '').toLowerCase();
-
   const byName = CATEGORIES.findIndex(c => c[0] === arg);
   if (byName >= 0) return sendCategory(sock, chatId, message, byName);
   if (/^\d+$/.test(arg) && CATEGORIES[Number(arg)-1]) return sendCategory(sock, chatId, message, Number(arg)-1);
@@ -114,12 +152,8 @@ async function helpCommand(sock, chatId, message, custom = {}) {
   const mode = custom.mode || settings.mode || settings.botMode || 'public';
   const total = CATEGORIES.reduce((a,c) => a + c[2].split(' ').length, 0);
   const ping = Date.now() - startTime;
-
   let list = '';
-  CATEGORIES.forEach((c,i) => {
-    list += `║ *${i+1}* ➤ ${c[1]} *(${c[2].split(' ').length})*\n`;
-  });
-
+  CATEGORIES.forEach((c,i) => { list += `║ *${i+1}* ➤ ${c[1]} *(${c[2].split(' ').length})*\n`; });
   const readmore = '\u200e'.repeat(4001);
 
   const caption = `*Hey @${sender.split('@')[0]}* 👋
@@ -135,6 +169,7 @@ async function helpCommand(sock, chatId, message, custom = {}) {
 ║ 📶 Ping: *${ping}ms*
 ║ 🔖 Version: *v${getVersion()}*
 ║ 📚 Commands: *${total}*
+║ 🌐 ${WEBSITE}
 ╚══════════════════╝
 
 ╔══════════════════╗
@@ -151,15 +186,30 @@ ${readmore}> © powered by SONIC PRO`;
 }
 
 async function handleMenuReply(sock, chatId, message) {
-  const buttonId = message.message?.buttonsResponseMessage?.selectedButtonId || '';
+  const buttonId = getButtonId(message);
+
   if (buttonId === 'menu_ping') {
     await reactFirst(sock, chatId, message);
+    const pingCommand = loadCommand(['ping.js'], ['pingCommand','ping']);
+    if (pingCommand) {
+      try { await pingCommand(sock, chatId, message); return true; }
+      catch (e) { console.error('Menu ping failed:', e.message); }
+    }
     await sock.sendMessage(chatId, { text: '⚡ *Pong!* SONIC PRO is online 🦁' }, { quoted: message });
     return true;
   }
+
   if (buttonId === 'menu_settings') {
     await reactFirst(sock, chatId, message);
-    await sock.sendMessage(chatId, { text: '⚙️ Type *.settings* to open settings' }, { quoted: message });
+    const settingsCommand = loadCommand(
+      ['settings.js','setting.js','botsettings.js'],
+      ['settingsCommand','settingCommand','settings','setting']
+    );
+    if (settingsCommand) {
+      try { await settingsCommand(sock, chatId, message); return true; }
+      catch (e) { console.error('Menu settings failed:', e.message); }
+    }
+    await sock.sendMessage(chatId, { text: '⚙️ Settings.js not found in commands folder' }, { quoted: message });
     return true;
   }
 
