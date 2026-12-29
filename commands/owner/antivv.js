@@ -292,7 +292,7 @@ async function handleIncoming(sock, message) {
       processed.add(id);
       const sender = String(message.key.participant || chatId).split('@')[0].split(':')[0];
       console.warn('[SONIC PRO ANTIVV] WhatsApp sent this view-once without its media', JSON.stringify({ messageId: message.key.id, chatId }));
-      await sock.sendMessage(destination, { text: `👁️ A view-once from +${sender} arrived, but WhatsApp did not send the media to this linked device.\nUnlink the bot and link it again to receive view-once media.${FOOTER}` });
+      await sock.sendMessage(destination, { text: `👁️ A view-once from +${sender} arrived, but WhatsApp did not send the media to this linked device.${FOOTER}` });
       return false;
     }
 
