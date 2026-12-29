@@ -120,6 +120,16 @@ function unwrapViewOnce(message) {
   return null;
 }
 
+// WhatsApp often identifies a sender by a hidden ID (@lid) instead of a phone number.
+async function senderLabel(sock, key) {
+  const id = String(key.participant || key.remoteJid || '');
+  let phone = [key.participantAlt, key.remoteJidAlt, id].find((jid) => String(jid || '').endsWith('@s.whatsapp.net'));
+  if (!phone && id.endsWith('@lid')) {
+    phone = await sock.signalRepository?.lidMapping?.getPNForLID(id).catch(() => null);
+  }
+  return phone ? `+${String(phone).split('@')[0].split(':')[0]}` : 'a contact with a hidden number';
+}
+
 // Download and resend the actual media.
 function getSelfJid(sock) {
   const raw = String(sock?.user?.id || sock?.authState?.creds?.me?.id || '').trim();
@@ -290,9 +300,9 @@ async function handleIncoming(sock, message) {
       const destination = getSelfJid(sock);
       if (!destination || processed.has(id)) return false;
       processed.add(id);
-      const sender = String(message.key.participant || chatId).split('@')[0].split(':')[0];
+      const sender = await senderLabel(sock, message.key);
       console.warn('[SONIC PRO ANTIVV] WhatsApp sent this view-once without its media', JSON.stringify({ messageId: message.key.id, chatId }));
-      await sock.sendMessage(destination, { text: `👁️ A view-once from +${sender} arrived, but WhatsApp did not send the media to this linked device.${FOOTER}` });
+      await sock.sendMessage(destination, { text: `👁️ A view-once from ${sender} arrived, but WhatsApp did not send the media to this linked device.${FOOTER}` });
       return false;
     }
 

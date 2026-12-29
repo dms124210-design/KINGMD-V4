@@ -215,7 +215,7 @@ async function sendWelcomeNow(sock,botNumber){
     return false;
   }finally{welcomeSending.delete(n)}
 }
-async function startXeonBotInc(requestNumber){
+async function startXeonBotInc(requestNumber,viaQr){
   const wanted=String(requestNumber||'').replace(/\D/g,'');
   const sessionFolder=wanted?path.join(__dirname,'sessions',wanted):path.join(__dirname,'session');
   try{
@@ -223,7 +223,7 @@ async function startXeonBotInc(requestNumber){
     if(wanted&&sessions.has(wanted)&&sessions.get(wanted).sock)return sessions.get(wanted).sock;
     const{state,saveCreds}=await useMultiFileAuthState(sessionFolder)
     const msgRetryCounterCache=new NodeCache()
-    const XeonBotInc=makeWASocket({version,logger:pino({level:'silent'}),printQRInTerminal:false,browser:companionBrowser(state.creds),auth:{creds:state.creds,keys:makeCacheableSignalKeyStore(state.keys,pino({level:"fatal"}).child({level:"fatal"}))},markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:true,getMessage:async(key)=>{let jid=jidNormalizedUser(key.remoteJid);let msg=await store.loadMessage(jid,key.id);return msg?.message||""},msgRetryCounterCache,defaultQueryTimeoutMs:60000,connectTimeoutMs:60000,keepAliveIntervalMs:10000})
+    const XeonBotInc=makeWASocket({version,logger:pino({level:'silent'}),printQRInTerminal:false,browser:companionBrowser(state.creds,viaQr),auth:{creds:state.creds,keys:makeCacheableSignalKeyStore(state.keys,pino({level:"fatal"}).child({level:"fatal"}))},markOnlineOnConnect:false,syncFullHistory:false,shouldSyncHistoryMessage:()=>false,generateHighQualityLinkPreview:true,getMessage:async(key)=>{let jid=jidNormalizedUser(key.remoteJid);let msg=await store.loadMessage(jid,key.id);return msg?.message||""},msgRetryCounterCache,defaultQueryTimeoutMs:60000,connectTimeoutMs:60000,keepAliveIntervalMs:10000})
     const sessionKey=wanted||'default';
     sessions.set(sessionKey,{sock:XeonBotInc,state:'pairing',number:wanted,botNumber:wanted,connectionState:'created',qrSeen:false,manageSettings:getManageSettings(wanted)});
     XeonBotInc.__manageSettings=getManageSettings(wanted);
@@ -321,6 +321,7 @@ async function startXeonBotInc(requestNumber){
           welcomeLastSent.delete(numberForReconnect);
           return}
         if(numberForReconnect){
+          if(!wanted){const target=path.join(__dirname,'sessions',numberForReconnect);if(existsSync(sessionFolder)&&!existsSync(path.join(target,'creds.json'))){try{fs.cpSync(sessionFolder,target,{recursive:true});rmSync(sessionFolder,{recursive:true,force:true})}catch(error){console.error('[QR] Could not move session:',error.message)}}}
           if(sessions.get(sessionKey)?.sock===XeonBotInc)sessions.delete(sessionKey);
           if(sessions.get(numberForReconnect)?.sock===XeonBotInc)sessions.delete(numberForReconnect);
           scheduleSessionReconnect(numberForReconnect,statusCode===515)}
@@ -366,7 +367,7 @@ const pairingApi=http.createServer(async(req,res)=>{
     const deviceId=String(requestUrl.searchParams.get('deviceId')||'').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,100);
     if(number&&isNumberAlreadyRegistered(number))return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected'});
     try{const sessionKey=number||'default';let entry=sessions.get(sessionKey);
-      if(!entry||!entry.sock){await startXeonBotInc(number);entry=sessions.get(sessionKey)}
+      if(!entry||!entry.sock){await startXeonBotInc(number,true);entry=sessions.get(sessionKey)}
       if(entry&&deviceId)entry.deviceId=deviceId;
       const startedAt=Date.now();
       while(entry&&!entry.qr&&entry.state!=='online'&&Date.now()-startedAt<25000){await delay(500);entry=sessions.get(sessionKey)||[...sessions.values()].find(x=>x.deviceId===deviceId)}
@@ -394,7 +395,9 @@ const pairingApi=http.createServer(async(req,res)=>{
     if(!number)return send(400,{success:false,error:'Enter a valid phone number with country code (digits only).'});
     if(sessions.get(number)?.state==='online'||isNumberAlreadyRegistered(number)||sessions.get(number)?.sock?.authState?.creds?.registered)return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected'});
     let sock=sessions.get(number)?.sock;
-    if(!sock)sock=await startXeonBotInc(number);
+    // A socket opened for QR has the Android identity, which cannot request a code.
+    if(sock?.authState?.creds?.androidCompanion){sessions.delete(number);try{sock.end()}catch{}sock=null}
+    if(!sock)sock=await startXeonBotInc(number,false);
     if(!sock)return send(503,{success:false,error:'Server starting, try again.'});
     if(sock.authState?.creds?.registered||isNumberAlreadyRegistered(number))return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected'});
     if(sock.__pairCodePending)return send(429,{success:false,error:'A pairing code request is already in progress. Please wait.'});
