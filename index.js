@@ -120,6 +120,16 @@ async function getPasswordFast(botNumber){
 function markConnectionWelcomeSent(botNumber){const n=String(botNumber).replace(/\D/g,'');if(!n)return;welcomeSent[n]=new Date().toISOString();writeJsonMap(WELCOME_SENT_FILE,welcomeSent)}
 function isNumberAlreadyRegistered(number){try{const credsPath=path.join(__dirname,'sessions',String(number),'creds.json');if(!existsSync(credsPath))return false;const creds=JSON.parse(fs.readFileSync(credsPath,'utf8'));return creds&&creds.registered===true}catch{return false}}
 function cleanPairingPhone(value){let number=String(value||'').replace(/\D/g,'');if(number.startsWith('0'))number='254'+number.slice(1);return /^\d{8,15}$/.test(number)?number:''}
+// Linked means the phone accepted the code or QR.
+function isLinked(creds){return!!(creds?.account||creds?.registered)}
+// Drops whatever an earlier attempt left behind, so a new code starts clean.
+function discardSession(number){
+  clearTimeout(reconnectTimers.get(number));reconnectTimers.delete(number);reconnectAttempts.delete(number);
+  const sock=sessions.get(number)?.sock;sessions.delete(number);
+  if(sock){sock.__discarded=true;try{sock.end()}catch{}}
+  try{rmSync(path.join(__dirname,'sessions',number),{recursive:true,force:true})}catch{}
+}
+function savedLogin(number){try{return JSON.parse(fs.readFileSync(path.join(__dirname,'sessions',number,'creds.json'),'utf8'))}catch{return null}}
 async function waitForPairingReady(sock,number,timeoutMs=15000){
   if(sock?.authState?.creds?.registered||isNumberAlreadyRegistered(number))throw new Error('Already connected');
   const entry=sessions.get(number)||[...sessions.values()].find(item=>item.sock===sock);
@@ -246,7 +256,7 @@ async function createSocket(requestNumber,viaQr){
     activeSocket=XeonBotInc;if(wanted)activeBotNumber=wanted;
     XeonBotInc.ev.on('creds.update',async()=>{
       const holder=sessions.get(sessionKey);
-      if(holder&&holder.sock!==XeonBotInc)return; // a replaced socket must not overwrite the new login
+      if(XeonBotInc.__discarded||(holder&&holder.sock!==XeonBotInc))return; // a replaced socket must not overwrite the new login
       try{if(holder)mkdirSync(sessionFolder,{recursive:true});await saveCreds()}
       catch(error){console.error('[SESSION] Could not save the login:',error?.message||error)}
     });store.bind(XeonBotInc.ev)
@@ -334,6 +344,7 @@ async function createSocket(requestNumber,viaQr){
         console.log(chalk.green(`🤖 Bot Connected Successfully! ✅ Version: ${getVersion()}`))
       }
       if(connection==='close'){
+        if(XeonBotInc.__discarded)return;
         const statusCode=lastDisconnect?.error?.output?.statusCode;
         const keptOnWeb=await companionBrowser.onClose(state.creds,saveCreds,statusCode)
         const isLoggedOut=!keptOnWeb&&(statusCode===DisconnectReason.loggedOut||statusCode===401)
@@ -342,6 +353,11 @@ async function createSocket(requestNumber,viaQr){
         console.log(chalk.red(`Connection closed; code=${statusCode} logged_out=${isLoggedOut}`))
         const holder=sessions.get(sessionKey)||sessions.get(numberForReconnect);
         if(holder&&holder.sock!==XeonBotInc)return; // replaced: leave the new socket's session alone
+        // An unused code or QR: retrying it only adds to WhatsApp's request limit.
+        if(!isLoggedOut&&!isLinked(state.creds)&&statusCode!==515){
+          if(numberForReconnect)sessions.delete(numberForReconnect);sessions.delete(sessionKey);
+          try{rmSync(sessionFolder,{recursive:true,force:true})}catch{}
+          return}
         if(isLoggedOut){activeBotState='offline';try{rmSync(sessionFolder,{recursive:true,force:true})}catch{}
           if(sessions.get(sessionKey)?.sock===XeonBotInc)sessions.delete(sessionKey);
           if(numberForReconnect&&sessions.get(numberForReconnect)?.sock===XeonBotInc)sessions.delete(numberForReconnect);
@@ -421,11 +437,13 @@ const pairingApi=http.createServer(async(req,res)=>{
   if(isPairPost||isPairGet){
     let number='';if(isPairPost){const body=await readBody();number=cleanPairingPhone(body.phoneNumber||body.number)}else number=cleanPairingPhone(requestUrl.searchParams.get('number')||'');
     if(!number)return send(400,{success:false,error:'Enter a valid phone number with country code (digits only).'});
-    if(sessions.get(number)?.state==='online'||isNumberAlreadyRegistered(number)||sessions.get(number)?.sock?.authState?.creds?.registered)return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected'});
-    let sock=sessions.get(number)?.sock;
-    // A socket opened for QR has the Android identity, which cannot request a code.
-    if(sock?.authState?.creds?.androidCompanion){sessions.delete(number);try{sock.end()}catch{}sock=null}
-    if(!sock)sock=await startXeonBotInc(number,false);
+    const current=sessions.get(number);
+    if(current?.sock?.__pairCodePending)return send(429,{success:false,error:'A pairing code request is already in progress. Please wait.'});
+    const linked=isLinked(current?.sock?.authState?.creds)||isLinked(savedLogin(number));
+    // A working bot is never dropped by this request: anyone can type a number here.
+    if(current?.state==='online'||(linked&&(current?.sock||reconnectTimers.has(number))))return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected. To link again, remove this device in WhatsApp under Linked devices, then request a new code.'});
+    if(!startingSockets.has(number))discardSession(number);
+    const sock=await startXeonBotInc(number,false);
     if(!sock)return send(503,{success:false,error:'Server starting, try again.'});
     if(sock.authState?.creds?.registered||isNumberAlreadyRegistered(number))return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected'});
     if(sock.__pairCodePending)return send(429,{success:false,error:'A pairing code request is already in progress. Please wait.'});
@@ -443,6 +461,7 @@ const pairingApi=http.createServer(async(req,res)=>{
       const message=error?.message||'Pairing code request failed';
       if(/already connected/i.test(message))return send(409,{success:false,code:'ALREADY_CONNECTED',error:'Already connected'});
       console.error(`[PAIRING] ${number}: ${message}`);
+      if(/rate-overlimit/i.test(message))return send(429,{success:false,error:'WhatsApp has paused code requests for this number after too many tries. Wait an hour, then request once.'});
       return send(503,{success:false,error:message});
     }finally{if(sock)sock.__pairCodePending=false}
   }
