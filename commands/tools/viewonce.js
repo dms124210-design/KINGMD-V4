@@ -3,11 +3,12 @@ const {
     getRawQuotedMessage,
     isViewOnceMessage
 } = require('../../lib/viewOnce.js');
+const vvStore = require('../../lib/vvStore.js');
+const { viewOnceDetails } = require('../owner/antivv.js');
 
-const FOOTER = `\n\n╭─「 ⚡ *SONIC PRO* 」\n╰─➣ © Powered by *SONIC PRO*`;
+// Secret keys: the owner replies to a view-once with one of these.
 const REACTS = ['🌝','🥵','💋','👍','🌚','😘','❤','😍','🔥','👀','😩','🙂'];
 const REPLIES = ['nice','oh','good','ok','wow','super','cute'];
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 function getBotJid(sock) {
     const raw = String(sock?.user?.id || sock?.authState?.creds?.me?.id || '').trim();
@@ -18,74 +19,49 @@ function getBotJid(sock) {
     return number ? `${number}@s.whatsapp.net` : '';
 }
 
-async function react(sock, chatId, message, emoji) {
-    try {
-        await sock.sendMessage(chatId, {
-            react: { text: emoji, key: message.key }
-        });
-    } catch {}
+function textOf(message) {
+    const content = message?.message?.ephemeralMessage?.message || message?.message;
+    return String(content?.conversation || content?.extendedTextMessage?.text || '').trim();
 }
 
-async function resolveViewOnce(sock, chatId, message, cmd = 'vv', targetJid = chatId) {
-    const fail = async (text) => {
-        await react(sock, chatId, message, '❌');
-        await sock.sendMessage(chatId, { text: text + FOOTER }, { quoted: message });
-        return false;
-    };
+// Skin tones and the emoji presentation selector do not change the key.
+const plain = (text) => text.replace(/[\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, '').toLowerCase();
 
-    const quotedMessage = getRawQuotedMessage(message);
-
-    if (!quotedMessage) {
-        return fail(cmd === 'vv2'
-            ? '🗑️ Reply to a *view-once* message.\nIt will be sent to your DM.'
-            : '🗑️ Reply to a *view-once* message to reveal it.');
-    }
-
-    if (!isViewOnceMessage(quotedMessage)) {
-        return fail('❌ This is not a view-once message!');
-    }
-
-    const sent = await revealViewOnce(sock, chatId, message, targetJid || chatId);
-    if (!sent) {
-        await react(sock, chatId, message, '❌');
-        return false;
-    }
-
-    // Random emoji react on your vv message
-    await react(sock, chatId, message, pick(REACTS));
-
-    // Never send recovered media back to the source chat. Only send a short
-    // confirmation there; the recovered media itself was sent to bot DM.
-    await sock.sendMessage(chatId, { text: `✅ Recovered view-once media sent to the bot private DM.${FOOTER}` }, { quoted: message });
-
-    return true;
+function isSecretKey(message) {
+    const key = plain(textOf(message));
+    if (!REPLIES.includes(key) && !REACTS.some((emoji) => plain(emoji) === key)) return false;
+    const quoted = getRawQuotedMessage(message);
+    return !!quoted && isViewOnceMessage(quoted);
 }
 
-async function viewonceCommand(sock, chatId, message) {
+// Sends the quoted view-once to the bot's own DM. Nothing is ever sent or
+// reacted in the chat it was asked from.
+async function resolveViewOnce(sock, chatId, message) {
     try {
-        const text = (
-            message?.message?.conversation ||
-            message?.message?.extendedTextMessage?.text ||
-            ''
-        ).trim().toLowerCase();
-
-        // Hidden: vv / vv2 with or without prefix .vv / .vv2
-        const cmd = text.replace(/^\./, '').split(/\s+/)[0] === 'vv2' ? 'vv2' : 'vv';
         const targetJid = getBotJid(sock);
-        if (!targetJid) {
-            await sock.sendMessage(chatId, { text: '❌ The bot private DM is not ready yet.' }, { quoted: message });
-            return;
-        }
+        const quoted = getRawQuotedMessage(message);
+        if (!targetJid || !quoted || !isViewOnceMessage(quoted)) return false;
 
-        await resolveViewOnce(sock, chatId, message, cmd, targetJid);
+        const context = message.message?.extendedTextMessage?.contextInfo
+            || message.message?.ephemeralMessage?.message?.extendedTextMessage?.contextInfo
+            || {};
+        const saved = context.stanzaId
+            ? await vvStore.getMessage(context.stanzaId, chatId).catch(() => null)
+            : null;
+        const details = await viewOnceDetails(sock, {
+            key: saved?.key || { remoteJid: chatId, participant: context.participant },
+            pushName: saved?.pushName
+        });
+
+        const sent = await revealViewOnce(sock, chatId, message, targetJid, details);
+        if (!sent) console.warn('[vv] Could not recover the view-once media');
+        return sent;
     } catch (error) {
         console.error('[vv]', error?.message || error);
-        await react(sock, chatId, message, '❌');
-        await sock.sendMessage(chatId, {
-            text: '❌ Error processing view-once message: ' + (error?.message || 'Unknown error') + FOOTER
-        }, { quoted: message });
+        return false;
     }
 }
 
-module.exports = viewonceCommand;
+module.exports = resolveViewOnce;
 module.exports.resolveViewOnce = resolveViewOnce;
+module.exports.isSecretKey = isSecretKey;

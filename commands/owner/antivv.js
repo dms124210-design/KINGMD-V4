@@ -140,6 +140,10 @@ async function sourceLines(sock, message) {
   return `👤 Name: ${message.pushName || 'Unknown'}\n📞 Number: ${await senderLabel(sock, message.key)}\n📍 From: ${where}`;
 }
 
+async function viewOnceDetails(sock, message) {
+  return `👁️ *VIEW-ONCE RECEIVED*\n${await sourceLines(sock, message)}${FOOTER}`;
+}
+
 const NOTICE_DELAY_MS = 15000;
 const requested = new Set();
 
@@ -354,12 +358,11 @@ async function handleIncoming(sock, message) {
 
     const destinationJid = getSelfJid(sock);
     if (!destinationJid) throw new Error('Connected bot WhatsApp JID is unavailable');
-    await react(sock, chatId, message, '👁️');
     console.log('[SONIC PRO ANTIVV] View-once detected', JSON.stringify({messageId, chatId, mediaType:viewOnce.type, destinationJid}));
 
     // Use the same persistent raw-message recovery as vv/vv2. This preserves
     // the sender key that WhatsApp requires after the one-time message opens.
-    const success = await revealViewOnce(sock, chatId, message, destinationJid);
+    const success = await revealViewOnce(sock, chatId, message, destinationJid, await viewOnceDetails(sock, message));
     if (!success) {
       const diagnostic = `⚠️ ANTI-VIEW-ONCE detected a ${viewOnce.type}, but recovery failed.\nMessage ID: ${messageId}\nCheck Railway logs with VV_DEBUG=true.`;
       console.error(`[SONIC PRO ANTIVV] Delivery failed; will allow retry for ${messageId}`);
@@ -367,7 +370,6 @@ async function handleIncoming(sock, message) {
       return false;
     }
 
-    await sock.sendMessage(destinationJid, { text: `👁️ *VIEW-ONCE RECEIVED*\n${await sourceLines(sock, message)}${FOOTER}` });
     processed.add(uniqueId);
     if (processed.size > 2000) processed.delete(processed.values().next().value);
     return true;
@@ -389,5 +391,6 @@ module.exports = {
   readState,
   writeState,
   unwrapViewOnce,
-  revealMedia
+  revealMedia,
+  viewOnceDetails
 };
