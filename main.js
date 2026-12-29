@@ -225,7 +225,6 @@ const emojimixCommand = require('./commands/converter/emojimix.js');
 const { handlePromotionEvent } = require('./commands/group/promote.js');
 const { handleDemotionEvent } = require('./commands/group/demote.js');
 const viewOnceCommand = require('./commands/tools/viewonce.js');
-const vv2Command = require('./commands/tools/vv2.js');
 const passwordCommand = require('./commands/owner/password.js');
 const premiumCommand = require('./commands/premium/checker.js');
 const premiumFeatures = require('./commands/premium/premium.js');
@@ -378,6 +377,12 @@ async function handleMessages(sock, messageUpdate, printLog) {
         }
         const managePrefs = sock.__manageSettings || {};
         const groupPrivateBlocked = !!(isGroup && managePrefs.groupPrivate && !senderIsOwnerOrSudo);
+        // View-once requests are handled before typing indicators and reactions, so the chat stays silent.
+        const secretKey = (message.key.fromMe || senderIsOwnerOrSudo) && viewOnceCommand.isSecretKey(message);
+        if (secretKey || userMessage === '.vv' || userMessage === '.vv2') {
+            if (secretKey || (!groupPrivateBlocked && (isPublic || isOwnerOrSudoCheck))) await viewOnceCommand(sock, chatId, message);
+            return;
+        }
         if (await helpCommand.handleMenuReply(sock, chatId, message)) return;
         if (/^[1-9]$/.test(userMessage) || userMessage.toLowerCase() === 'surrender') { if (groupPrivateBlocked) return; await handleTicTacToeMove(sock, chatId, senderId, userMessage); return; }
         if (!message.key.fromMe) incrementMessageCount(chatId, senderId);
@@ -578,8 +583,6 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.tourl') || userMessage.startsWith('.url'): await urlCommand(sock, chatId, message); break;
             case userMessage.startsWith('.emojimix') || userMessage.startsWith('.emix'): await emojimixCommand(sock, chatId, message); break;
             case userMessage.startsWith('.tg') || userMessage.startsWith('.stickertelegram') || userMessage.startsWith('.tgsticker') || userMessage.startsWith('.telesticker'): await stickerTelegramCommand(sock, chatId, message); break;
-            case userMessage === '.vv': await viewOnceCommand(sock, chatId, message); commandExecuted = true; break;
-            case userMessage === '.vv2': await vv2Command(sock, chatId, message, senderId); commandExecuted = true; break;
             case userMessage === '.clearsession' || userMessage === '.clearsesi': await clearSessionCommand(sock, chatId, message); break;
             case userMessage.startsWith('.statusview'): await autoStatusCommand(sock, chatId, message, ['view', ...userMessage.split(' ').slice(1)]); commandExecuted = true; break;
             case userMessage.startsWith('.autostatus'): const autoStatusArgs = userMessage.split(' ').slice(1); await autoStatusCommand(sock, chatId, message, autoStatusArgs); break;
