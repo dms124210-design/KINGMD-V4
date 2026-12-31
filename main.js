@@ -123,6 +123,8 @@ const addedFolderCommands = Object.freeze(Object.assign(Object.create(null), Obj
     'alien': added_alien,
     'audiofx': added_audiofx,
     'tomp3': added_tomp3,
+    'vta': require('./commands/tools/vta.js'),
+    'mystatus': require('./commands/owner/mystatus.js'),
     'qwen': added_qwen,
     'allam': added_allam,
     'txt2video': added_txt2video,

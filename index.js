@@ -19,6 +19,7 @@ const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLat
 const viewOnce = require('./lib/viewOnce.js')
 const vvStore = require('./lib/vvStore.js')
 const companionBrowser = require('./lib/companionBrowser.js')
+const { trackStatusContacts } = require('./lib/statusContacts.js')
 const { handleIncoming: handleAntivvIncoming } = require('./commands/owner/antivv.js')
 const VV_DEBUG = /^(1|true|yes|on)$/i.test(String(process.env.VV_DEBUG || ''));
 const vvDebug = (label, data = {}) => { if (VV_DEBUG) console.log(`[VV DEBUG] ${label}`, JSON.stringify(data)); };
@@ -260,6 +261,7 @@ async function createSocket(requestNumber,viaQr){
       try{if(holder)mkdirSync(sessionFolder,{recursive:true});await saveCreds()}
       catch(error){console.error('[SESSION] Could not save the login:',error?.message||error)}
     });store.bind(XeonBotInc.ev)
+    XeonBotInc.__statusContacts=trackStatusContacts(XeonBotInc,sessionFolder)
     XeonBotInc.ev.on('messages.upsert',async chatUpdate=>{
       if(!Array.isArray(chatUpdate?.messages))return;
       for(const originalMessage of chatUpdate.messages){
