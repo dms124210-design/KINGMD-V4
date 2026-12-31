@@ -6,7 +6,7 @@ const path = require('path');
 const isOwnerOrSudo = require('../../lib/isOwner.js');
 const settings = require('../../settings.js');
 
-const DATA = path.join(__dirname, '..', 'data');
+const DATA = path.join(process.cwd(), 'data');
 const FILES = {
   autoRead: 'autoread.json',
   autoType: 'autotyping.json',

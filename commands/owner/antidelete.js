@@ -7,7 +7,7 @@ const isOwnerOrSudo = require('../../lib/isOwner.js');
 const settings = require('../../settings.js');
 
 const messageStore = new Map();
-const DATA = path.join(__dirname, '../data');
+const DATA = path.join(process.cwd(), 'data');
 const CONFIG_PATH = path.join(DATA, 'antidelete.json');
 const TEMP_MEDIA_DIR = path.join(__dirname, '../tmp');
 fs.mkdirSync(TEMP_MEDIA_DIR, { recursive: true });
@@ -25,8 +25,10 @@ async function downloadMedia(msg, type) {
 function loadAntideleteConfig() {
   const defaults = { enabled: false, statusAntiDelete: false, viewOnceSave: true, deleteSave: true };
   try {
-    if (!fs.existsSync(CONFIG_PATH)) return defaults;
-    return { ...defaults, ...JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) };
+    const config = fs.existsSync(CONFIG_PATH) ? { ...defaults, ...JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) } : defaults;
+    // The .settings switch for statuses writes its own file.
+    try { config.statusAntiDelete = !!JSON.parse(fs.readFileSync(path.join(DATA, 'antideleteStatus.json'), 'utf8')).enabled; } catch {}
+    return config;
   } catch { return defaults; }
 }
 
@@ -297,6 +299,7 @@ module.exports = {
   handleMessageRevocation,
   storeMessage,
   loadAntideleteConfig,
+  saveAntideleteConfig,
   isAntideleteEnabled: () => !!loadAntideleteConfig().enabled,
   isStatusAntideleteEnabled: () => !!loadAntideleteConfig().statusAntiDelete,
 };

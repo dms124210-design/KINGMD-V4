@@ -9,7 +9,7 @@ const settings = require('../../settings.js');
 const isOwnerOrSudo = require('../../lib/isOwner.js');
 const { lidToMention } = require('../../lib/jidHelper.js');
 
-const STATE_FILE = path.join(__dirname, '../data/savestatus.json');
+const STATE_FILE = path.join(process.cwd(), 'data', 'savestatus.json');
 const TIMEOUT_MS = 25000;
 const RECENT_MAX = 80;
 const RECENT_MS = 24 * 60 * 60 * 1000;
@@ -43,7 +43,7 @@ function setEnabled(value) {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(STATE_FILE, JSON.stringify({ enabled }, null, 2));
 
-    const allPath = path.join(__dirname, '../data/botSettings.json');
+    const allPath = path.join(process.cwd(), 'data', 'botSettings.json');
     let all = {};
     try { all = JSON.parse(fs.readFileSync(allPath, 'utf8')); } catch {}
     all.savestatus = enabled;

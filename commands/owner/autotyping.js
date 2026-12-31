@@ -4,7 +4,7 @@ const path = require('path');
 const isOwnerOrSudo = require('../../lib/isOwner.js');
 const settings = require('../../settings.js');
 
-const DATA = path.join(__dirname, '..', 'data');
+const DATA = path.join(process.cwd(), 'data');
 const FILES = {
   typing: 'autotyping.json',
   recording: 'autorecord.json',

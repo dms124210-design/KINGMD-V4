@@ -42,7 +42,7 @@ add('antiviewonce', ({ sock, chatId, message }) => require('../owner/antivv.js')
 add('join', async ({ sock, args, reply }) => { const code = need((args[0] || '').match(/chat\.whatsapp\.com\/([\w-]+)/)?.[1], 'Usage: .join <group link>'); await sock.groupAcceptInvite(code); await reply('✅ Joined'); }, owner);
 add('listgc', async ({ sock, reply }) => { const groups = Object.values(await sock.groupFetchAllParticipating()); await reply(groups.map((g, i) => `${i + 1}. ${g.subject} (${g.participants.length})`).join('\n') || 'No groups.'); }, owner);
 add('checkidch', async ({ sock, args, reply }) => { const code = need((args[0] || '').match(/channel\/([\w-]+)/)?.[1], 'Usage: .checkidch <channel link>'); const info = await sock.newsletterMetadata('invite', code); await reply(`ID: ${info?.id || 'not found'}`); }, owner);
-add('forward', async ({ sock, message, reply }) => {
+add('forward fwd', async ({ sock, message, reply }) => {
     const content = need(u.quoted(message), 'Reply to a message with .forward <number>');
     const number = need(u.argText(message).replace(/\D/g, ''), 'Usage: .forward <number>');
     await sock.sendMessage(`${number}@s.whatsapp.net`, { forward: { key: u.quotedKey(sock, message), message: content } });
@@ -254,9 +254,16 @@ add('download dl', ({ sock, chatId, message, args, reply }) => {
 });
 add('tiktokmp3', async ({ sock, chatId, message, args }) => require('../downloader/tiktok.js').sendSound(sock, chatId, message, args.join(' ')));
 
-// ---- listed in the menu but needing a service that is not set up ----
-const PENDING = 'autoreact areact antistatus onlineusers onlineadmins onlinestats deletebot couplepp autobio autorecording antideletestatus save schedulestatus reshare fullphoto afk antigroupmention antichannelfwd antigroupstatus antispam slowmode antifakenumber adminalerts antiword enable disable lockat unlockat cancellock cancelunlock fullgroupphoto checkwarn resetwarn tagnotadmin_ pinterest anime movie cinesubz fwd apk pixabay mediafire xdown ytdoc ringtone wikimedia capcut gdrive threads qc brat tomp4 ttp fancy gfx gfx2 gfx3 gfx4 gfx5 gfx6 gfx7 gfx8 gfx9 gfx10 gfx11 gfx12 slice glow gitch1 glitch2 avenger marvel grafiti livescore netflix paste imdb horo google image stext ephoto excard element wattpad scloud shazam ocr emojigif bratpink bratvid bratclassic bratimg bratimghd bratwindows brattimoty bratanime bratgura dua device tgstalk ttstalk xstalk thrstalk pinstalk genshin qwen allam txt2video imageedit diffusion toanime animenews wallpaper guessanime guessgenshin guessgame guesslogo guesshero';
-for (const name of PENDING.split(' ')) if (!name.endsWith('_')) add(name, ({ reply }) => reply(`⏳ .${name} is not available yet.`));
+// ---- larger groups of commands ----
+const kit = { add, need, owner, group, admin };
+require('./logos.js')(kit);
+require('./lookups.js')(kit);
+require('./moderation.js')(kit);
+require('./ownertools.js')(kit);
+
+// ---- listed in the menu but needing a paid or private service ----
+const PENDING = 'qwen allam txt2video imageedit toanime pinterest cinesubz capcut threads netflix google shazam scloud ttstalk xstalk thrstalk pinstalk deletebot';
+for (const name of PENDING.split(' ')) add(name, ({ reply }) => reply(`⏳ .${name} is not available: it needs a paid service that is not set up.`));
 
 async function run(name, sock, chatId, message, args, isOwner) {
     const command = registry[name];

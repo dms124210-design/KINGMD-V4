@@ -8,6 +8,7 @@ const FLAGS = [['🇰🇪', 'kenya'], ['🇹🇿', 'tanzania'], ['🇺🇬', 'ug
 const WYR = ['Would you rather fly or be invisible?', 'Would you rather live by the sea or in the mountains?', 'Would you rather have more time or more money?', 'Would you rather never use your phone or never watch films again?'];
 const games = new Map();
 const clearGame = (chatId) => games.delete(chatId);
+const startGame = (chatId, answer, type) => games.set(chatId, { answer, type, tries: 6 });
 
 async function handleGameCommand(sock, chatId, message, command) {
     const arg = argText(message).toLowerCase();
@@ -58,4 +59,4 @@ async function handleGiveUp(sock, chatId) {
     await sock.sendMessage(chatId, { text: `The answer was *${game.answer}*` });
     return true;
 }
-module.exports = { clearGame, handleGameCommand, handleGuess, handleHint, handleGiveUp, handleAnswer: handleGuess };
+module.exports = { startGame, clearGame, handleGameCommand, handleGuess, handleHint, handleGiveUp, handleAnswer: handleGuess };
