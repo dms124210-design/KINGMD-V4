@@ -2,7 +2,7 @@
 const axios = require('axios');
 
 const processedMessages = new Set();
-const lastTikTok = new Map();
+const { toMp3, toVoice } = require('../extra/util.js');
 
 const TT_PATTERNS = [
   /https?:\/\/(?:www\.|m\.)?tiktok\.com\//i,
@@ -43,7 +43,10 @@ function captionFor(dl) {
 ║ ⏱️ Duration: *${duration}*
 ╚══════════════════╝
 
-Reply *1* to get AUDIO 🎵
+Reply to this message with:
+*1* Audio 🎵
+*2* Document 📄
+*3* Voice note 🎤
 Powered by SONIC PRO`;
 }
 
@@ -116,27 +119,49 @@ async function getBuffer(url) {
   return Buffer.from(res.data);
 }
 
+// TikTok results that can be replied to with 1, 2 or 3.
+const results = new Map();
+function remember(sent, chatId, dl) {
+  const id = sent?.key?.id;
+  if (!id) return;
+  results.set(`${chatId}:${id}`, dl);
+  setTimeout(() => results.delete(`${chatId}:${id}`), 60 * 60 * 1000).unref?.();
+}
+
+async function sendAs(sock, chatId, message, dl, choice) {
+  const source = await getBuffer(dl.audio || dl.download);
+  const title = String(dl.title || 'SONIC PRO').replace(/[\\/:*?"<>|\n]+/g, ' ').slice(0, 60).trim() || 'SONIC PRO';
+  if (choice === '3') return sock.sendMessage(chatId, { audio: await toVoice(source), mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: message });
+  const mp3 = await toMp3(source);
+  if (choice === '2') return sock.sendMessage(chatId, { document: mp3, mimetype: 'audio/mpeg', fileName: `${title}.mp3` }, { quoted: message });
+  return sock.sendMessage(chatId, { audio: mp3, mimetype: 'audio/mpeg', fileName: `${title}.mp3` }, { quoted: message });
+}
+
+async function handleReply(sock, chatId, message) {
+  const reply = message.message?.extendedTextMessage;
+  const choice = String(reply?.text || '').trim();
+  const dl = results.get(`${chatId}:${reply?.contextInfo?.stanzaId}`);
+  if (!dl || !['1', '2', '3'].includes(choice)) return false;
+  try {
+    await sendAs(sock, chatId, message, dl, choice);
+  } catch (error) {
+    console.error('[tiktok reply]', error?.message || error);
+    await sock.sendMessage(chatId, { text: 'Could not convert that sound, try again.' }, { quoted: message });
+  }
+  return true;
+}
+
+// .tiktokmp3 <link>
+async function sendSound(sock, chatId, message, link) {
+  const url = extractUrl(link);
+  if (!TT_PATTERNS.some((p) => p.test(url))) return sock.sendMessage(chatId, { text: 'Usage: .tiktokmp3 <TikTok link>' }, { quoted: message });
+  return sendAs(sock, chatId, message, await resolveTikTokFast(url), '1');
+}
+
 async function tiktokCommand(sock, chatId, message) {
   try {
     const text = message.message?.conversation || message.message?.extendedTextMessage?.text || '';
     const cleanText = text.trim().toLowerCase();
-
-    // REPLY 1 = AUDIO
-    if (cleanText === '1') {
-      const last = lastTikTok.get(chatId);
-      if (!last) return sock.sendMessage(chatId, { text: 'No TikTok found.\nFirst send a TikTok link, then reply 1.' }, { quoted: message });
-      await sock.sendMessage(chatId, { react: { text: "🎵", key: message.key } });
-      await sock.sendMessage(chatId, { text: '🎵 Converting to audio...' }, { quoted: message });
-      const audioUrl = last.audio || last.download;
-      const audioBuf = await getBuffer(audioUrl);
-      await sock.sendMessage(chatId, {
-        audio: audioBuf,
-        mimetype: 'audio/mpeg',
-        fileName: `${last.title || 'SONIC PRO'}.mp3`,
-        caption: `🎵 ${last.title}\nArtist: ${last.author}\nViews: ${formatViews(last.views)}\n\nPowered by SONIC PRO`
-      }, { quoted: message });
-      return;
-    }
 
     const messageId = message.key?.id || `${chatId}:${Date.now()}`;
     if (processedMessages.has(messageId)) return;
@@ -146,7 +171,7 @@ async function tiktokCommand(sock, chatId, message) {
     const url = extractUrl(text);
     if (!url) {
       await sock.sendMessage(chatId, { react: { text: "❌", key: message.key } });
-      return sock.sendMessage(chatId, { text: 'Please provide a TikTok link.\nExample: .tiktok https://vm.tiktok.com/...\n\nOr reply 1 to last video to get audio 🎵' }, { quoted: message });
+      return sock.sendMessage(chatId, { text: 'Please provide a TikTok link.\nExample: .tiktok https://vm.tiktok.com/...\n\nThen reply 1, 2 or 3 to the result for audio, document or voice.' }, { quoted: message });
     }
     if (!TT_PATTERNS.some((p) => p.test(url))) {
       await sock.sendMessage(chatId, { react: { text: "❌", key: message.key } });
@@ -157,8 +182,6 @@ async function tiktokCommand(sock, chatId, message) {
     await sock.sendMessage(chatId, { text: '🎬 Downloading TikTok...' }, { quoted: message });
 
     const dl = await resolveTikTokFast(url);
-    lastTikTok.set(chatId, dl);
-    setTimeout(() => { if (lastTikTok.get(chatId) === dl) lastTikTok.delete(chatId); }, 10 * 60 * 1000);
 
     let channelJid = null;
     try {
@@ -178,11 +201,11 @@ async function tiktokCommand(sock, chatId, message) {
       await sock.sendMessage(chatId, { text: `🖼️ Photo post found! Downloading *${dl.images.length}* photos + sound...` }, { quoted: message });
       for (let i = 0; i < Math.min(dl.images.length, 10); i++) {
         const imgBuf = await getBuffer(dl.images[i]);
-        await sock.sendMessage(chatId, {
+        remember(await sock.sendMessage(chatId, {
           image: imgBuf,
           caption: i === 0 ? captionFor(dl) : `🖼️ Photo ${i+1}/${dl.images.length} - SONIC PRO`,
           contextInfo: channelContext
-        }, { quoted: message });
+        }, { quoted: message }), chatId, dl);
       }
       // SOUND FOR PHOTO POST - always send if available
       if (dl.audio) {
@@ -199,12 +222,12 @@ async function tiktokCommand(sock, chatId, message) {
       }
     } else if (dl.download) {
       const videoBuf = await getBuffer(dl.download);
-      await sock.sendMessage(chatId, {
+      remember(await sock.sendMessage(chatId, {
         video: videoBuf,
         mimetype: 'video/mp4',
         caption: captionFor(dl),
         contextInfo: channelContext
-      }, { quoted: message });
+      }, { quoted: message }), chatId, dl);
     } else {
       throw new Error('No video found');
     }
@@ -218,3 +241,5 @@ async function tiktokCommand(sock, chatId, message) {
 }
 
 module.exports = tiktokCommand;
+module.exports.handleReply = handleReply;
+module.exports.sendSound = sendSound;

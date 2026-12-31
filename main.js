@@ -288,11 +288,9 @@ const settingsCommand = require('./commands/owner/settings.js');
 const soraCommand = require('./commands/ai/sora.js');
 const { channelCommand } = require('./commands/tools/channel.js');
 const channelReact = require('./commands/tools/channelreact.js');
-const phase1Tools = optional('./commands/tools/phase1.js', {});
-const phase1Games = optional('./commands/games/phase1.js', {
-    clearGame() {}, handleGuess: async () => false, handleHint: async () => false,
-    handleGiveUp: async () => false, handleAnswer: async () => false,
-});
+const phase1Tools = optional('./commands/tools/phase1.js', require('./commands/extra/textTools.js'));
+const phase1Games = optional('./commands/games/phase1.js', require('./commands/extra/games.js'));
+const extraCommands = require('./commands/extra/commands.js');
 const prefixTools = require('./commands/owner/prefix.js');
 const { antivvCommand } = require('./commands/owner/antivv.js');
 const antistatus = optional('./commands/group/antistatus.js', { handleIncoming: async () => false });
@@ -383,6 +381,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             if (secretKey || (!groupPrivateBlocked && (isPublic || isOwnerOrSudoCheck))) await viewOnceCommand(sock, chatId, message);
             return;
         }
+        if (!groupPrivateBlocked && (isPublic || isOwnerOrSudoCheck) && await tiktokCommand.handleReply(sock, chatId, message)) return;
         if (await helpCommand.handleMenuReply(sock, chatId, message)) return;
         if (/^[1-9]$/.test(userMessage) || userMessage.toLowerCase() === 'surrender') { if (groupPrivateBlocked) return; await handleTicTacToeMove(sock, chatId, senderId, userMessage); return; }
         if (!message.key.fromMe) incrementMessageCount(chatId, senderId);
@@ -406,6 +405,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 const premiumStatus = await premiumCommand.checkPremium(sock, senderId, message);
                 if (premiumStatus.premium && await premiumFeatures.onMessage(sock, chatId, message, rawText)) return;
             } catch (e) { console.error('[premium features] Incoming message handler:', e.message || e); }
+            await awayCommand.checkAway(sock, message);
             await handleAutotypingForMessage(sock, chatId, userMessage);
             if (isGroup) { await handleTagDetection(sock, chatId, message, senderId); await handleMentionDetection(sock, chatId, message); if (isPublic || isOwnerOrSudoCheck) { await handleChatbotResponse(sock, chatId, message, userMessage, senderId); } }
             return;
@@ -439,6 +439,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
             message.__senderIsOwnerOrSudo = senderIsOwnerOrSudo;
             await addedFolderCommands[missingCommandName](sock, chatId, message, rawText.trim().split(/\s+/).slice(1));
             commandExecuted = true;
+        } else if (userMessage.startsWith('.') && extraCommands.has(missingCommandName)) {
+            await extraCommands.run(missingCommandName, sock, chatId, message, rawText.trim().split(/\s+/).slice(1), isOwnerOrSudoCheck);
+            commandExecuted = true;
         } else switch (true) {
             case userMessage === 'password' || userMessage === '.password': { await passwordCommand(sock, chatId, message); commandExecuted = true; break; }
             case userMessage === '.premium': { await premiumCommand(sock, chatId, message, senderId); commandExecuted = true; break; }
@@ -448,7 +451,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.gif': { await gifCommand(sock, chatId, ''); commandExecuted = true; break; }
             case /^\.(setbotpp|botdp|setbotname|autoreply|groupprivate|away|schedule|filter|persona|ghost|pollvote|chvote|chvote2|store)(?:\s|$)/i.test(rawText.trim()): {
                 const [cmd, ...parts] = rawText.trim().slice(1).split(/\s+/);
-                const handlers = { setbotpp: setbotppCommand, botdp: setbotppCommand, setbotname: setbotppCommand, autoreply: autoreplyCommand, groupprivate: groupprivateCommand, away: awayCommand, schedule: scheduleCommand, filter: filterCommand, persona: personaCommand, ghost: ghostCommand, pollvote: pollvoteCommand, chvote: pollvoteCommand, chvote2: pollvoteCommand, store: storeCommand };
+                const handlers = { setbotpp: setbotppCommand, botdp: setbotppCommand, setbotname: setbotppCommand, autoreply: autoreplyCommand, groupprivate: async () => { const admins = chatId.endsWith('@g.us') ? await isAdmin(sock, chatId, senderId) : {}; await groupprivateCommand.execute(sock, message, parts, { reply: (text) => sock.sendMessage(chatId, { text }, { quoted: message }), isGroup: chatId.endsWith('@g.us'), isAdmin: admins.isSenderAdmin || senderIsOwnerOrSudo, isBotAdmin: admins.isBotAdmin }); }, away: () => awayCommand.awayCommand(sock, message, parts), schedule: scheduleCommand, filter: filterCommand, persona: personaCommand, ghost: ghostCommand, pollvote: pollvoteCommand, chvote: pollvoteCommand, chvote2: pollvoteCommand, store: storeCommand };
                 if (!['setbotpp','botdp','setbotname','autoreply','persona','pollvote','chvote','chvote2','store'].includes(cmd.toLowerCase())) {
                     const premiumStatus = await premiumCommand.checkPremium(sock, senderId, message);
                     if (!premiumStatus.premium) { await sock.sendMessage(chatId, { text: '👑 This command is available to Premium subscribers only. Use .premium to check your subscription.' }, { quoted: message }); commandExecuted = true; break; }
@@ -469,7 +472,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.warnings'): const mentionedJidListWarnings = message.message.extendedTextMessage?.contextInfo?.mentionedJid || []; await warningsCommand(sock, chatId, mentionedJidListWarnings); break;
             case userMessage.startsWith('.warn'): const mentionedJidListWarn = message.message.extendedTextMessage?.contextInfo?.mentionedJid || []; await warnCommand(sock, chatId, senderId, mentionedJidListWarn, message); break;
             case userMessage.startsWith('.tts'): const text = userMessage.slice(4).trim(); await ttsCommand(sock, chatId, text, message); break;
-            case userMessage.startsWith('.delete') || userMessage.startsWith('.del'): await deleteCommand(sock, chatId, message, senderId); break;
+            case /^\.(delete|del)(\s|$)/.test(userMessage): await deleteCommand(sock, chatId, message, senderId); break;
             case userMessage.startsWith('.attp'): await attpCommand(sock, chatId, message); break;
             case userMessage === '.settings' || userMessage.startsWith('.settings '): await settingsCommand(sock, chatId, message); commandExecuted = true; break;
             case userMessage === '.chreact2' || userMessage.startsWith('.chreact2 '): {
@@ -508,7 +511,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage === '.joke': await jokeCommand(sock, chatId, message); break;
             case userMessage === '.quote': await quoteCommand(sock, chatId, message); break;
             case userMessage === '.fact': await factCommand(sock, chatId, message, message); break;
-            case !!phase1Tools.handleToolCommand && /^\.(qrcode|qr|qmaker|calculator|calc|hash|base64|binary|encrypt|decrypt|timestamp|count|reverse|case|palindrome|age|device|fliptext|flip|smallcaps|readmore|cpu)(?:\s|$)/i.test(rawText.trim()): {
+            case !!phase1Tools.handleToolCommand && /^\.(qrcode|qr|qmaker|calculator|calc|hash|base64|binary|binarytotext|encrypt|decrypt|timestamp|count|reverse|case|palindrome|age|device|fliptext|flip|smallcaps|readmore|cpu)(?:\s|$)/i.test(rawText.trim()): {
                 const toolCommand = rawText.trim().slice(1).split(/\s+/)[0].toLowerCase();
                 await phase1Tools.handleToolCommand(sock, chatId, message, toolCommand, rawText);
                 commandExecuted = true;
@@ -686,7 +689,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         async function groupJidCommand(sock, chatId, message) { const groupJid = message.key.remoteJid; if (!groupJid.endsWith('@g.us')) { return await sock.sendMessage(chatId, { text: "❌ This command can only be used in a group." }); } await sock.sendMessage(chatId, { text: `✅ Group JID: ${groupJid}` }, { quoted: message }); }
         if (userMessage.startsWith('.')) { await addCommandReaction(sock, message); }
-    } catch (error) { if (restoreCommandWatermark) { try { await restoreCommandWatermark(); } catch {} restoreCommandWatermark = null; } console.error('❌ Error in message handler:', error.message); const chatId = message?.key?.remoteJid; if (chatId) { await sock.sendMessage(chatId, { text: '❌ Failed to process command!', ...channelInfo }); } }
+    } catch (error) { if (restoreCommandWatermark) { try { await restoreCommandWatermark(); } catch {} restoreCommandWatermark = null; } console.error('❌ Error in message handler:', error.message); const chatId = messageUpdate?.messages?.[0]?.key?.remoteJid; if (chatId) { await sock.sendMessage(chatId, { text: '❌ Failed to process command!', ...channelInfo }); } }
 }
 async function handleGroupParticipantUpdate(sock, update) {
     try {
