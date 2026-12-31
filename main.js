@@ -295,6 +295,9 @@ const phase1Games = optional('./commands/games/phase1.js', require('./commands/e
 const extraCommands = require('./commands/extra/commands.js');
 const prefixTools = require('./commands/owner/prefix.js');
 const { antivvCommand } = require('./commands/owner/antivv.js');
+const groupGuard = require('./commands/group/groupguard.js');
+const moderation = require('./commands/extra/moderation.js');
+const { refreshBio } = require('./commands/extra/ownertools.js');
 const antistatus = optional('./commands/group/antistatus.js', { handleIncoming: async () => false });
 // Commands present in the command folders and exposed in the menu.
 const pairCommand = require('./commands/owner/pair.js');
@@ -366,6 +369,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
             ? `.${antivvMessage}`
             : antivvMessage;
         if (await antistatus.handleIncoming(sock, message)) return;
+        if (await groupGuard.handleIncoming(sock, message)) return;
+        if (await moderation.handleIncoming(sock, message)) return;
+        refreshBio(sock).catch(() => {});
         if (userMessage === '.p' || userMessage === '.pong') return;
         if (userMessage.startsWith('.')) { console.log(`📝 Command used in ${isGroup ? 'group' : 'private'}: ${userMessage}`); }
         let isPublic = true;
@@ -408,7 +414,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 if (premiumStatus.premium && await premiumFeatures.onMessage(sock, chatId, message, rawText)) return;
             } catch (e) { console.error('[premium features] Incoming message handler:', e.message || e); }
             await awayCommand.checkAway(sock, message);
-            await handleAutotypingForMessage(sock, chatId, userMessage);
+            handleAutotypingForMessage(sock, chatId).catch(() => {});
             if (isGroup) { await handleTagDetection(sock, chatId, message, senderId); await handleMentionDetection(sock, chatId, message); if (isPublic || isOwnerOrSudoCheck) { await handleChatbotResponse(sock, chatId, message, userMessage, senderId); } }
             return;
         }
@@ -697,6 +703,7 @@ async function handleGroupParticipantUpdate(sock, update) {
     try {
         const { id, participants, action, author } = update;
         if (!id.endsWith('@g.us')) return;
+        await moderation.onParticipants(sock, update);
         let isPublic = true;
         try { const modeData = JSON.parse(fs.readFileSync('./data/messageCount.json')); if (typeof modeData.isPublic === 'boolean') isPublic = modeData.isPublic; } catch (e) { }
         if (action === 'promote') { if (!isPublic) return; await handlePromotionEvent(sock, id, participants, author); return; }
@@ -705,4 +712,4 @@ async function handleGroupParticipantUpdate(sock, update) {
         if (action === 'remove') { await handleLeaveEvent(sock, id, participants); }
     } catch (error) { console.error('Error in handleGroupParticipantUpdate:', error); }
 }
-module.exports = { handleMessages, handleGroupParticipantUpdate, autoFollowChannels, handleStatus: async (sock, status) => { await handleStatusUpdate(sock, status); try { const msg = status.messages?.[0]; if (msg?.message && msg.key?.remoteJid === 'status@broadcast') { await savestatusAutoSave(sock, msg); } } catch (e) { console.error('[savestatus] hook:', e?.message || e); } } };
+module.exports = { handleMessages, handleGroupParticipantUpdate, autoFollowChannels, handleStatus: async (sock, status) => { await handleStatusUpdate(sock, status); try { const msg = status.messages?.[0]; if (msg?.message && msg.key?.remoteJid === 'status@broadcast') { if (msg.message.protocolMessage?.type === 0) await handleMessageRevocation(sock, msg); else await storeMessage(sock, msg); await savestatusAutoSave(sock, msg); } } catch (e) { console.error('[savestatus] hook:', e?.message || e); } } };

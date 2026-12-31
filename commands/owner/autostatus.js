@@ -6,42 +6,43 @@ const path = require('path');
 const isOwnerOrSudo = require('../../lib/isOwner.js');
 const settings = require('../../settings.js');
 
-const DATA = path.join(__dirname, '..', 'data');
+// Same folder and files the .settings panel writes, so both switch the same thing.
+const DATA = path.join(process.cwd(), 'data');
 const configPath = path.join(DATA, 'autoStatus.json');
 
-function readConfig() {
+function readJson(file) {
+  try { return JSON.parse(fs.readFileSync(path.join(DATA, file), 'utf8')); } catch { return {}; }
+}
+function writeJson(file, value) {
   fs.mkdirSync(DATA, { recursive: true });
-  const defaults = {
-    enabled: false,
-    reactOn: false,
-    likeOn: false,
-    replyOn: false,
+  fs.writeFileSync(path.join(DATA, file), JSON.stringify(value, null, 2));
+}
+
+function readConfig() {
+  const main = readJson('autoStatus.json');
+  return {
     replyText: 'Nice status! ✨👑',
     emojis: '💚,❤️,🔥,😍,👑',
+    ...main,
+    enabled: !!main.enabled,
+    replyOn: !!main.replyOn,
+    reactOn: !!readJson('statusReact.json').enabled,
+    likeOn: !!readJson('statusLike.json').enabled,
   };
-  if (!fs.existsSync(configPath)) {
-    fs.writeFileSync(configPath, JSON.stringify(defaults, null, 2));
-    return defaults;
-  }
-  try {
-    return { ...defaults, ...JSON.parse(fs.readFileSync(configPath, 'utf8')) };
-  } catch { return defaults; }
 }
 
 function saveConfig(config) {
-  fs.mkdirSync(DATA, { recursive: true });
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
-  fs.writeFileSync(path.join(DATA, 'statusReact.json'), JSON.stringify({ enabled: !!config.reactOn }, null, 2));
-  fs.writeFileSync(path.join(DATA, 'statusLike.json'), JSON.stringify({ enabled: !!config.likeOn }, null, 2));
+  const { reactOn, likeOn, ...main } = config;
+  writeJson('autoStatus.json', main);
+  writeJson('statusReact.json', { enabled: !!reactOn });
+  writeJson('statusLike.json', { enabled: !!likeOn });
 
-  const allPath = path.join(DATA, 'botSettings.json');
-  let all = {};
-  try { all = JSON.parse(fs.readFileSync(allPath, 'utf8')); } catch {}
+  const all = readJson('botSettings.json');
   all.autostatus = !!config.enabled;
-  all.statusreact = !!config.reactOn;
-  all.statuslike = !!config.likeOn;
+  all.statusreact = !!reactOn;
+  all.statuslike = !!likeOn;
   all.statusreply = !!config.replyOn;
-  fs.writeFileSync(allPath, JSON.stringify(all, null, 2));
+  writeJson('botSettings.json', all);
 }
 
 async function getChannelContext(sock) {
@@ -181,49 +182,56 @@ function isStatusLikeEnabled() { return isStatusReactionEnabled(); }
 function isStatusReplyEnabled() { return !!readConfig().replyOn; }
 
 async function reactToStatus(sock, statusKey) {
-  if (!isStatusReactionEnabled()) return;
-  const list = readConfig().emojis.split(',').map(e => e.trim()).filter(Boolean);
-  const text = list[Math.floor(Math.random() * list.length)] || '💚';
+  const config = readConfig();
+  if (!config.reactOn && !config.likeOn) return;
+  // "React" picks from the emoji list, "like" alone is WhatsApp's green heart.
+  const list = config.emojis.split(',').map(e => e.trim()).filter(Boolean);
+  const text = config.reactOn ? list[Math.floor(Math.random() * list.length)] || '💚' : '💚';
+  const poster = statusKey.participantAlt || statusKey.participant;
 
-  await sock.relayMessage(
+  await sock.sendMessage(
     'status@broadcast',
-    { reactionMessage: { key: { remoteJid: 'status@broadcast', id: statusKey.id, participant: statusKey.participant || statusKey.remoteJid, fromMe: false }, text } },
-    { messageId: statusKey.id, statusJidList: [statusKey.participant || statusKey.remoteJid] }
+    { react: { text, key: statusKey } },
+    { statusJidList: [...new Set([statusKey.participant || poster, poster])] }
   );
 }
+
+// The same status can be delivered more than once; act on it once per account.
+const handled = new Set();
 
 async function handleStatusUpdate(sock, status) {
   try {
     const config = readConfig();
-    if (!config.enabled && !config.replyOn) return;
+    if (!config.enabled && !config.reactOn && !config.likeOn && !config.replyOn) return;
 
-    const items = [];
-    if (status.messages?.length) {
-      for (const m of status.messages) if (m.key?.remoteJid === 'status@broadcast') items.push(m);
-    }
-    if (status.key?.remoteJid === 'status@broadcast') items.push(status);
-    if (status.reaction?.key?.remoteJid === 'status@broadcast') items.push({ key: status.reaction.key });
-
-    for (const item of items) {
+    for (const item of status.messages || []) {
       const key = item.key;
-      const participant = key.participant || key.remoteJid;
-      if (!participant || participant === 'status@broadcast') continue;
-      if (participant === sock.user.id.split(':')[0] + '@s.whatsapp.net') continue;
+      if (key?.remoteJid !== 'status@broadcast' || key.fromMe || !key.participant) continue;
+      // Deletions and reactions are not new statuses.
+      if (!item.message || item.message.protocolMessage || item.message.reactionMessage) continue;
+
+      const id = `${sock.user?.id}:${key.id}`;
+      if (handled.has(id)) continue;
+      handled.add(id);
+      if (handled.size > 2000) handled.delete(handled.values().next().value);
 
       await new Promise(r => setTimeout(r, 1000));
 
       if (config.enabled) {
         await sock.readMessages([key]).catch(async (err) => {
+          console.error('[status view]', err.message);
           if (err.message?.includes('rate-overlimit')) {
             await new Promise(r => setTimeout(r, 2000));
             await sock.readMessages([key]).catch(() => {});
           }
         });
-        await reactToStatus(sock, key).catch(e => console.error('[status react]', e.message));
       }
 
-      if (config.replyOn && item.message) {
-        await sock.sendMessage(participant, { text: config.replyText }, { quoted: item }).catch(() => {});
+      await reactToStatus(sock, key).catch(e => console.error('[status react]', e.message));
+
+      if (config.replyOn) {
+        await sock.sendMessage(key.participant, { text: config.replyText }, { quoted: item })
+          .catch(e => console.error('[status reply]', e.message));
       }
     }
   } catch (error) {

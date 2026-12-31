@@ -180,3 +180,4 @@ async function videoCommand(sock, chatId, message) {
 }
 
 module.exports = videoCommand;
+module.exports.resolveVideo = resolveVideo;

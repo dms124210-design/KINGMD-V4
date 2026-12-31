@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const warningsFilePath = path.join(__dirname, '../data/warnings.json');
+const warningsFilePath = path.join(process.cwd(), 'data', 'warnings.json');
 
 function loadWarnings() {
     if (!fs.existsSync(warningsFilePath)) {
@@ -20,7 +20,7 @@ async function warningsCommand(sock, chatId, mentionedJidList) {
     }
 
     const userToCheck = mentionedJidList[0];
-    const warningCount = warnings[userToCheck] || 0;
+    const warningCount = warnings[chatId]?.[userToCheck] || 0;
 
     await sock.sendMessage(chatId, { text: `User has ${warningCount} warning(s).` });
 }

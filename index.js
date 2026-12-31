@@ -380,9 +380,6 @@ async function createSocket(requestNumber,viaQr){
         if(!antiCallNotified.has(callerJid)){antiCallNotified.add(callerJid);setTimeout(()=>antiCallNotified.delete(callerJid),60000);await XeonBotInc.sendMessage(callerJid,{text:'📵 Anticall is enabled. Your call was rejected and you will be blocked.'})}
         setTimeout(async()=>{try{await XeonBotInc.updateBlockStatus(callerJid,'block')}catch{}},800)}}catch{}});
     XeonBotInc.ev.on('group-participants.update',async(update)=>{await handleGroupParticipantUpdate(XeonBotInc,update)});
-    XeonBotInc.ev.on('messages.upsert',async(m)=>{if(m.messages[0].key&&m.messages[0].key.remoteJid==='status@broadcast')await handleStatus(XeonBotInc,m)});
-    XeonBotInc.ev.on('status.update',async(status)=>{await handleStatus(XeonBotInc,status)});
-    XeonBotInc.ev.on('messages.reaction',async(status)=>{await handleStatus(XeonBotInc,status)});
     return XeonBotInc
   }catch(error){console.error('Error in startXeonBotInc:',error);if(wanted)scheduleSessionReconnect(wanted);return null}
 }
